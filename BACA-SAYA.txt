@@ -1,0 +1,20 @@
+PETA BERBICARA - prototipe
+
+Cara pakai:
+1. Ekstrak zip ini.
+2. Buka index.html di Chrome atau Edge dengan internet aktif (untuk peta OpenFreeMap dan pustaka MapLibre GL).
+3. Jika peta masih sintetis, klik tombol "Dasar: Sintetis" di kanan atas.
+
+Catatan: data analisis (jalan, fasilitas, penduduk, banjir) masih sintetis dan tidak sejajar dengan peta OSM asli.
+
+Peta (MapLibre GL + OpenFreeMap, gratis tanpa API key):
+- Tampilan awal datar (2D). Perbesar sampai zoom 15 dan peta otomatis miring ke 3D, bangunan OSM tumbuh.
+  Perkecil di bawah zoom 14,4 untuk kembali datar. Tombol "2D/3D" di kanan atas mengganti secara manual.
+- Klik kanan + seret (atau Ctrl + seret) untuk memutar dan memiringkan.
+- Ketik "tampilkan 3D" untuk terbang ke 3D, atau "Lihat 3D di peta" di panel Detail titik.
+
+Tampilan 3D (Streets GL, https://github.com/strandedkitty/streets-gl):
+- Klik tombol "Streets GL" di kanan atas, atau ketik "buka streets gl".
+- Kamera 3D mengikuti peta (centang "Ikuti peta"), titik terpilih, kandidat mall ("Lihat bangunan sekitar di 3D"),
+  dan usulan ruas jalan. Butuh peramban dengan WebGL2 dan internet (memuat streets.gl dalam iframe).
+- Bangunan 3D dari OSM asli; lapisan analisis sintetis belum ditumpuk di 3D.
