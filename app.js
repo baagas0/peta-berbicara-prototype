@@ -314,7 +314,7 @@ const maxCatch = () => { if (_maxCatch) return _maxCatch; for (let by = 0; by < 
 
 /* ================= 3. keadaan ================= */
 const state = {
-  layers: { genangan: false, dampak: false, fasilitas: true, mall: true, jalan: false, penduduk: false, zonasi: false, sungai: false },
+  layers: { genangan: false, dampak: false, fasilitas: true, mall: true, jalan: false, penduduk: false, zonasi: false, sungai: false, hujan: false, longsor: false },
   base: 'osm', dark: false, sel: null, baseUserSet: false, jalanTouched: false,
   level: 1.5, impact: false, point: null, proposals: [], cands: [], awaitMall: false,
   voice: 'speechSynthesis' in window, drawAll: false, busy: false
@@ -588,13 +588,23 @@ function installOverlays() {
   const gj = (id, data) => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data }); };
   gj('pb-zone', zoneGJ()); gj('pb-river', riverGJ()); gj('pb-river-line', riverLineGJ()); gj('pb-road', fc(roadFeatures()));
   gj('pb-hit', fc([])); gj('pb-region', regionGJ()); gj('pb-prop', fc([])); gj('pb-label', labelGJ());
+  // cuaca: bayangan awan, genangan hujan, kilau air, rawan longsor, jalan putus, peredup suasana
+  [['pb-wx-storm', wxStormCv], ['pb-wx-water', wxWaterCv], ['pb-wx-shine', wxShineCv], ['pb-wx-slide', wxSlideCv]].forEach(([id, cv]) => { if (!map.getSource(id)) map.addSource(id, { type: 'canvas', canvas: cv, coordinates: REGION, animate: false }); });
+  gj('pb-wx-cut', fc([])); gj('pb-wx-dim', fc([{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[lngLatOf(-60, -60), lngLatOf(W + 60, -60), lngLatOf(W + 60, H + 60), lngLatOf(-60, H + 60), lngLatOf(-60, -60)]] } }]));   // seluas batas geser peta
+  wx.shinePlaying = false;
   hitSigMap = ''; propSig = ''; floodKey = null;
   // urutan dari bawah: terrain, zonasi, kepadatan, genangan, sungai, jalan, ruas terdampak, batas, usulan, bangunan 3D, label
+  add({ id: 'pb-wx-dim', type: 'fill', source: 'pb-wx-dim', paint: { 'fill-color': '#1b2631', 'fill-opacity': 0 } }, firstSym);
   add({ id: 'pb-terr', type: 'raster', source: 'pb-terr', paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSym);
   add({ id: 'pb-zone', type: 'fill', source: 'pb-zone', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0 } }, firstSym);
   add({ id: 'pb-zone-line', type: 'line', source: 'pb-zone', paint: { 'line-color': 'rgba(255,255,255,.35)', 'line-width': 1, 'line-opacity': 0 } }, firstSym);
   add({ id: 'pb-pop', type: 'raster', source: 'pb-pop', paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSym);
   add({ id: 'pb-flood', type: 'raster', source: 'pb-flood', paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSym);
+  const rs = { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 };
+  add({ id: 'pb-wx-storm', type: 'raster', source: 'pb-wx-storm', paint: Object.assign({}, rs) }, firstSym);
+  add({ id: 'pb-wx-slide', type: 'raster', source: 'pb-wx-slide', paint: Object.assign({}, rs) }, firstSym);
+  add({ id: 'pb-wx-water', type: 'raster', source: 'pb-wx-water', paint: Object.assign({}, rs) }, firstSym);
+  add({ id: 'pb-wx-shine', type: 'raster', source: 'pb-wx-shine', paint: Object.assign({}, rs) }, firstSym);
   add({ id: 'pb-river', type: 'fill', source: 'pb-river', paint: { 'fill-color': C.river, 'fill-outline-color': C.riverEdge, 'fill-opacity': 0 } }, firstSym);
   const wd = (mn, km) => ['interpolate', ['exponential', 2], ['zoom'], 10, mn, 18, Math.max(mn, km * zOfZoom(18))];
   [[3, C.lokal, 0.8, 0.009], [2, C.kolektor, 1.15, 0.0145], [1, C.arteri, 1.6, 0.024]].forEach(([c, col, mn, km]) =>
@@ -602,6 +612,7 @@ function installOverlays() {
   const hw = add0 => ['interpolate', ['exponential', 2], ['zoom'], 10, 1.9 + add0, 18, Math.max(1.9, 0.015 * zOfZoom(18)) + add0];
   add({ id: 'pb-hit-glow', type: 'line', source: 'pb-hit', layout: { 'line-cap': 'round' }, paint: { 'line-color': C.hit, 'line-width': hw(7), 'line-opacity': 0, 'line-blur': 3 } }, firstSym);
   add({ id: 'pb-hit', type: 'line', source: 'pb-hit', layout: { 'line-cap': 'round' }, paint: { 'line-color': C.hit, 'line-width': hw(0), 'line-opacity': 0 } }, firstSym);
+  add({ id: 'pb-wx-cut', type: 'line', source: 'pb-wx-cut', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#b3122e', 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 10, 0.7, 13, 1.6, 18, 8], 'line-opacity': 0, 'line-dasharray': [1.2, 0.9] } }, firstSym);
   add({ id: 'pb-region', type: 'line', source: 'pb-region', layout: { visibility: 'visible' }, paint: { 'line-color': 'rgba(53,214,192,.5)', 'line-width': 1.2, 'line-dasharray': [5, 5] } }, firstSym);
   const pw = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 16, b];
   const isLine = ['==', ['geometry-type'], 'LineString'];
@@ -628,7 +639,8 @@ function installOverlays() {
   // label panjang usulan di sepanjang garis (di atas label peta dasar)
   if (hasGlyphs) add({ id: 'pb-prop-lbl', type: 'symbol', source: 'pb-prop', filter: ['has', 'lbl'], layout: { visibility: 'visible', 'text-field': ['get', 'lbl'], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-anchor': 'top', 'text-offset': [0, 1.7], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': PROP, 'text-halo-width': 2.2 } });
   // cahaya dari barat laut agar sisi bangunan berbeda terang dan tinggi lebih mudah dibaca
-  map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: state.dark ? 0.32 : 0.42, position: [1.4, 300, 40] });
+  try { baseSky = map.getSky ? map.getSky() : null; } catch (err) { baseSky = null; }
+  map.setLight(normalLight());
   if (hasGlyphs) {
     add({ id: 'pb-region-lbl', type: 'symbol', source: 'pb-region', layout: { visibility: 'visible', 'symbol-placement': 'line', 'text-field': 'WILAYAH CONTOH (DATA SINTETIS)', 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-letter-spacing': 0.1, 'symbol-spacing': 600, 'text-offset': [0, -0.9] }, paint: { 'text-color': 'rgba(53,214,192,.85)', 'text-halo-color': 'rgba(6,14,20,.6)', 'text-halo-width': 1 } });
     add({ id: 'pb-label', type: 'symbol', source: 'pb-label', maxzoom: 14, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 10, 9, 13, 12], 'text-letter-spacing': 0.18 }, paint: { 'text-opacity': 0, 'text-halo-width': 1.6 } });
@@ -658,6 +670,10 @@ function syncMap() {
   [1, 2, 3].forEach(c => { if (map.getLayer('pb-road-' + c)) map.setPaintProperty('pb-road-' + c, 'line-color', rc[c - 1]); fade('pb-road-' + c, Ls.jalan ? dim : 0); });
   propDash(state.proposals.length > 0);
   updateHits(hitOn); fade('pb-hit', hitOn ? 1 : 0); fade('pb-hit-glow', hitOn ? 0.3 : 0);
+  const wsim = !!TL.sim, wOn = wsim && Ls.hujan, shineOn = wOn && wx.on;
+  fade('pb-wx-storm', wOn && wxRaining() ? 1 : 0); fade('pb-wx-water', wOn ? 0.95 : 0); fade('pb-wx-shine', shineOn ? 0.85 : 0);
+  fade('pb-wx-slide', wsim && Ls.longsor ? 0.9 : 0); fade('pb-wx-cut', wOn ? 0.85 : 0);
+  if (shineOn !== wx.shinePlaying) { const sh = map.getSource('pb-wx-shine'); if (sh) { wx.shinePlaying = shineOn; shineOn ? sh.play() : sh.pause(); } }
   updateProps();
   const ink = state.dark ? ['rgba(225,240,244,.8)', 'rgba(6,14,20,.75)', 'rgba(150,215,245,.9)'] : ['rgba(19,34,45,.62)', 'rgba(255,255,255,.78)', 'rgba(36,98,140,.85)'];
   if (map.getLayer('pb-label')) { map.setPaintProperty('pb-label', 'text-color', ['match', ['get', 'k'], 'laut', ink[2], ink[0]]); map.setPaintProperty('pb-label', 'text-halo-color', ink[1]); }
@@ -678,6 +694,8 @@ let bldRaf = 0;
 map.on('mousemove', e => {
   if (bldRaf) return; bldRaf = requestAnimationFrame(() => {
     bldRaf = 0;
+    const wc = TL.sim ? (() => { const p = xyOf(e.lngLat); return cellOf(p.x, p.y); })() : -1, wd = wc >= 0 ? tlDepth(wc) : 0;
+    if (wd >= 0.02) { const k = wclassOf(wd); bldPop.setLngLat(e.lngLat).setHTML(`<b>${WCLASS[k].label}</b><br>Kedalaman ${f2(wd)} m · ${esc(WCLASS[k].note)}`).addTo(map); return; }
     if (!is3D || !map.getLayer('pb-3d') || state.base === 'sintetis') { bldPop.remove(); return; }
     const f = map.queryRenderedFeatures(e.point, { layers: ['pb-3d'] })[0];
     if (!f) { bldPop.remove(); map.getCanvas().style.cursor = ''; return; }
@@ -758,7 +776,7 @@ $('#viewBtn').onclick = () => {
 
 /* ---- gaya peta: pasang lapisan tiap kali gaya dimuat; cadangan sintetis bila OpenFreeMap tidak terjangkau ---- */
 let tileOk = 0, tileBad = 0;
-map.on('style.load', () => { overlaysReady = false; installOverlays(); applyBase(); syncMap(); });
+map.on('style.load', () => { overlaysReady = false; installOverlays(); applyBase(); syncMap(); applyWxLook(); if (TL.sim) tlRender(true); });
 map.on('sourcedata', e => { if (e.sourceId === 'openmaptiles' && e.tile) tileOk++; });
 function fallbackSynth(msg) {
   if (state.base === 'sintetis' || state.baseUserSet) return;
@@ -894,6 +912,202 @@ $('#sglFollow').addEventListener('change', e => { sgl.follow = e.target.checked;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sgl.big && !dlg.open) setSglBig(false); });
 map.on('moveend', () => { if (sgl.open && performance.now() > sgl.hold) sglFollowMap(); });
 
+/* ---- cuaca: butiran hujan, awan hujan, petir, langit mendung + kabut, cahaya redup, genangan basah berkilau ----
+   Hujan, awan, dan petir digambar three.js di custom layer MapLibre (berbagi depth buffer, jadi tertutup bangunan 3D).
+   three.js dimuat hanya saat cuaca pertama kali dinyalakan. Koordinat lokal: meter dari pusat wilayah contoh, z ke atas. */
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+let THREE = null, threeLoading = null;
+const loadThree = () => threeLoading || (threeLoading = import(THREE_URL).then(m => { THREE = m; return m; }));
+const wx = {
+  on: false, rain: true, clouds: true, bolts: true,
+  storms: [],          // sel badai aktif: { x, y, r (km), i (0..1) }
+  sim: null, day: 0, playT: 0,
+  nextBolt: 0, bolts: [], audio: null
+};
+const WX_SKY = { 'sky-color': '#46525f', 'horizon-color': '#7d8894', 'fog-color': '#66717c', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.85, 'fog-ground-blend': 0.25 };
+const CLOUD_ALT = 900;   // m
+const NIGHT_SKY = { 'sky-color': '#0d1728', 'horizon-color': '#26384f', 'fog-color': '#1c2a3b', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.8, 'fog-ground-blend': 0.2 };
+const wxLocal = (x, y) => [(x - W / 2) * 1000, (y - H / 2) * 1000];
+const stormAt = (x, y, storms) => { let w = 0; for (const s of storms) { const d2 = (x - s.x) ** 2 + (y - s.y) ** 2, sg = s.r * 0.65; w += s.i * Math.exp(-d2 / (2 * sg * sg)); } return Math.min(1, w); };
+const wxRaining = () => wx.storms.some(s => s.i > 0.05);
+const normalLight = () => ({ anchor: 'viewport', color: '#ffffff', intensity: state.dark ? 0.32 : 0.42, position: [1.4, 300, 40] });
+
+const RAIN_VS = `
+uniform float uTime, uBox, uH, uLen, uSpeed; uniform vec2 uCenter, uWind; uniform vec4 uS[6]; uniform int uN;
+attribute float aEnd; varying float vA;
+float storm(vec2 p) { float w = 0.0; for (int i = 0; i < 6; i++) { if (i >= uN) break; vec2 d = p - uS[i].xy; float sg = uS[i].z * 0.65; w += uS[i].w * exp(-dot(d, d) / (2.0 * sg * sg)); } return clamp(w, 0.0, 1.0); }
+void main() {
+  vec2 xy = uCenter + mod(position.xy * uBox - uCenter, uBox) - 0.5 * uBox;   // butiran terikat ke dunia, diulang di sekitar kamera
+  float z = mod(position.z * uH - uTime * uSpeed, uH);
+  xy += uWind * (uH - z) * 0.25;
+  float w = storm(xy);
+  z += aEnd * uLen; xy -= aEnd * uWind * uLen * 0.6;
+  float edge = 1.0 - smoothstep(0.36 * uBox, 0.5 * uBox, length(xy - uCenter));
+  vA = smoothstep(0.12, 0.45, w) * edge * (1.0 - 0.75 * aEnd);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(xy, z, 1.0);
+}`;
+const RAIN_FS = `uniform vec3 uColor; uniform float uAlpha; varying float vA; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(uColor, vA * uAlpha); }`;
+
+const wxLayer = {
+  id: 'pb-wx-3d', type: 'custom', renderingMode: '3d',
+  onAdd(m, gl) {
+    const T = THREE;
+    this.scene = new T.Scene(); this.camera = new T.Camera();
+    const mc = maplibregl.MercatorCoordinate.fromLngLat(lngLatOf(W / 2, H / 2), 0), s = mc.meterInMercatorCoordinateUnits();
+    this.model = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(s, -s, s));
+    this.renderer = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); this.renderer.autoClear = false;
+    // butiran hujan: segmen garis, posisi acak 0..1, dianimasikan di shader
+    const N = 16000, pos = new Float32Array(N * 6), end = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) { const a = Math.random(), b = Math.random(), c = Math.random(); pos.set([a, b, c, a, b, c], i * 6); end[i * 2 + 1] = 1; }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('aEnd', new T.BufferAttribute(end, 1));
+    this.rainU = {
+      uTime: { value: 0 }, uBox: { value: 2000 }, uH: { value: 700 }, uLen: { value: 25 }, uSpeed: { value: 800 }, uCenter: { value: new T.Vector2() },
+      uWind: { value: new T.Vector2(0.32, 0.1) }, uS: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, uN: { value: 0 },
+      uColor: { value: new T.Color(0xd6e6f5) }, uAlpha: { value: 0.55 }
+    };
+    this.rainObj = new T.LineSegments(g, new T.ShaderMaterial({ uniforms: this.rainU, vertexShader: RAIN_VS, fragmentShader: RAIN_FS, transparent: true, depthWrite: false }));
+    this.rainObj.frustumCulled = false; this.scene.add(this.rainObj);
+    // awan hujan: gumpalan ikosahedron pipih abu gelap
+    this.scene.add(new T.AmbientLight(0xffffff, 0.75));
+    const sun = new T.DirectionalLight(0xffffff, 0.9); sun.position.set(-0.5, 0.6, 1); this.scene.add(sun);
+    this.cloudMat = new T.MeshLambertMaterial({ color: 0x9aa4ae, emissive: 0x000000, transparent: true, opacity: 0.8, depthWrite: false, flatShading: true });
+    this.cloudGeo = new T.IcosahedronGeometry(1, 2); this.clouds = new T.Group(); this.scene.add(this.clouds); this.cloudSig = '';
+    // petir
+    this.boltMat = new T.LineBasicMaterial({ color: 0xf1ecff, transparent: true, opacity: 1, depthTest: false });
+    this.boltGroup = new T.Group(); this.scene.add(this.boltGroup);
+    this.map = m;
+  },
+  syncClouds() {
+    const sig = wx.storms.map(s => s.r.toFixed(1)).join('|');
+    if (sig !== this.cloudSig) {
+      this.cloudSig = sig; while (this.clouds.children.length) this.clouds.remove(this.clouds.children[0]);
+      const r = mulberry32(77);
+      wx.storms.forEach((st, si) => {
+        const n = Math.round(8 + st.r * 3), R = st.r * 1000;
+        for (let k = 0; k < n; k++) {
+          const a = r() * TAU, d = Math.sqrt(r()) * R * 0.75, sz = R * (0.22 + r() * 0.22), mesh = new THREE.Mesh(this.cloudGeo, this.cloudMat);
+          mesh.userData = { si, ox: Math.cos(a) * d, oy: Math.sin(a) * d, oz: CLOUD_ALT + r() * 220, sz, sy: 0.7 + r() * 0.5 };
+          mesh.rotation.z = r() * TAU; this.clouds.add(mesh);
+        }
+      });
+    }
+    for (const mesh of this.clouds.children) {   // ikuti posisi dan kekuatan badai saat ini
+      const u = mesh.userData, st = wx.storms[u.si]; if (!st) { mesh.visible = false; continue; }
+      const [lx, ly] = wxLocal(st.x, st.y), k = 0.6 + 0.4 * st.i; mesh.visible = st.i > 0.08;
+      mesh.position.set(lx + u.ox, ly + u.oy, u.oz); mesh.scale.set(u.sz * k, u.sz * k * u.sy, u.sz * k * 0.32);
+    }
+  },
+  render(gl, args) {
+    const T = THREE, now = performance.now(), t = now / 1000, zoom = map.getZoom(), c = map.getCenter();
+    this.camera.projectionMatrix = new T.Matrix4().fromArray(args.defaultProjectionData.mainMatrix).multiply(this.model);
+    const raining = wx.on && wxRaining();
+    // hujan: ukuran kotak mengikuti luas layar agar terlihat dari dekat maupun jauh
+    const mpp = 40075016.686 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, zoom)), box = clamp(mpp * Math.max(mapEl.clientWidth, mapEl.clientHeight) * 1.35, 260, 42000);
+    const p = xyOf(c), [cx, cy] = wxLocal(p.x, p.y), U = this.rainU;
+    U.uTime.value = t; U.uBox.value = box; U.uH.value = box * 0.32; U.uLen.value = box * (map.getPitch() > 30 ? 0.0065 : 0.014); U.uSpeed.value = box * 0.36; U.uCenter.value.set(cx, cy);
+    U.uN.value = Math.min(6, wx.storms.length);
+    wx.storms.slice(0, 6).forEach((s, i) => { const [lx, ly] = wxLocal(s.x, s.y); U.uS.value[i].set(lx, ly, s.r * 1000, s.i); });
+    U.uAlpha.value = state.dark ? 0.55 : 0.6; U.uColor.value.set(state.dark ? 0xd6e6f5 : 0x7f97ad);
+    this.rainObj.visible = raining && wx.rain;
+    // awan: tampak dari jauh, memudar saat kamera turun di bawah awan
+    this.syncClouds();
+    const cloudA = raining && wx.clouds ? (map.getPitch() < 25 ? 0.34 : 0.78) * (1 - smoothstep((zoom - 13.4) / 1.8)) : 0;   // dari atas tipis agar analisis tetap terbaca
+    this.clouds.visible = cloudA > 0.01; this.cloudMat.opacity = cloudA;
+    this.clouds.position.x = Math.sin(t * 0.05) * 120; this.clouds.position.y = (t * 6) % 400 - 200;
+    // petir
+    if (raining && wx.bolts && now > wx.nextBolt) { spawnBolt(this); wx.nextBolt = now + (1400 + Math.random() * 4200) / Math.max(0.35, Math.max(...wx.storms.map(s => s.i))); }
+    let flash = 0;
+    for (let i = this.boltGroup.children.length - 1; i >= 0; i--) {
+      const b = this.boltGroup.children[i], age = now - b.userData.t0;
+      if (age > 420) { this.boltGroup.remove(b); continue; }
+      const on = age < 90 || (age > 150 && age < 230) || (age > 300 && age < 340); b.visible = on; if (on) flash = Math.max(flash, 1 - age / 420);
+    }
+    this.cloudMat.emissive.setScalar(flash * 0.55);
+    this.renderer.resetState(); this.renderer.render(this.scene, this.camera);
+    if (wx.on) map.triggerRepaint();
+  }
+};
+function spawnBolt(layer) {
+  // titik sambaran diambil acak, ditimbang intensitas badai
+  let x = 0, y = 0, ok = false;
+  for (let k = 0; k < 40 && !ok; k++) {
+    const s = wx.storms[Math.floor(Math.random() * wx.storms.length)]; if (!s) return;
+    x = s.x + (Math.random() - 0.5) * s.r * 1.6; y = s.y + (Math.random() - 0.5) * s.r * 1.6; ok = Math.random() < stormAt(x, y, wx.storms);
+  }
+  if (!ok) return;
+  const T = THREE, [lx, ly] = wxLocal(x, y), group = new T.Group(), jag = CLOUD_ALT * 0.06;
+  const path = (x0, y0, z0, z1, segs, spread) => { const pts = []; let px = x0, py = y0; for (let i = 0; i <= segs; i++) { const z = z0 + (z1 - z0) * i / segs; pts.push(new T.Vector3(px, py, z)); px += (Math.random() - 0.5) * spread; py += (Math.random() - 0.5) * spread; } return pts; };
+  const main = path(lx + (Math.random() - 0.5) * 300, ly + (Math.random() - 0.5) * 300, CLOUD_ALT, 0, 16, jag);
+  main[main.length - 1].set(lx, ly, 0);
+  for (const off of [0, 3, -3]) group.add(new T.Line(new T.BufferGeometry().setFromPoints(main.map(v => v.clone().add(new T.Vector3(off, off, 0)))), layer.boltMat));
+  for (let b = 0; b < 2; b++) { const at = main[3 + Math.floor(Math.random() * 6)]; group.add(new T.Line(new T.BufferGeometry().setFromPoints(path(at.x, at.y, at.z, at.z * 0.45, 6, jag * 1.4)), layer.boltMat)); }
+  group.userData.t0 = performance.now(); layer.boltGroup.add(group);
+  strikeFx(x, y);
+}
+// kilat layar, cincin sambaran di tanah, dan guruh (bila suara nyala)
+function strikeFx(x, y) {
+  const ll = lngLatOf(x, y), pt = map.project(ll), fl = $('#wxFlash');
+  if (!reduceMotion()) {
+    fl.style.setProperty('--fx', pt.x + 'px'); fl.style.setProperty('--fy', pt.y + 'px');
+    [[0, 0.75], [80, 0.1], [150, 0.55], [260, 0]].forEach(([d, o]) => setTimeout(() => { fl.style.opacity = o; }, d));
+  }
+  const e = el('div', 'mk strike', '<i></i>'), mk = new maplibregl.Marker({ element: e, anchor: 'center' }).setLngLat(ll).addTo(map);
+  setTimeout(() => mk.remove(), 1600);
+  if (state.voice) thunder(Math.min(2.4, 0.35 + Math.hypot(x - view.cx, y - view.cy) * 0.35));
+}
+function thunder(delay) {
+  try {
+    const A = wx.audio || (wx.audio = new (window.AudioContext || window.webkitAudioContext)()), n = A.sampleRate * 2.6, buf = A.createBuffer(1, n, A.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < n; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; }   // derau coklat
+    const src = A.createBufferSource(), lp = A.createBiquadFilter(), g = A.createGain(), t0 = A.currentTime + delay;
+    src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 260;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.9, t0 + 0.08); g.gain.exponentialRampToValueAtTime(0.01, t0 + 2.5);
+    src.connect(lp).connect(g).connect(A.destination); src.start(t0); src.stop(t0 + 2.6);
+  } catch (err) { /* audio tidak tersedia */ }
+}
+
+/* ---- tampilan suasana: langit, kabut, cahaya, redup ---- */
+let baseSky = null;
+function applyWxLook() {
+  if (!overlaysReady) return;
+  const on = wx.on && wxRaining(), night = TL.sim ? darkness(TL.t) : 0;   // simulasi waktu: malam lebih gelap
+  try { map.setSky(on ? WX_SKY : night > 0.5 ? NIGHT_SKY : baseSky || undefined); } catch (err) { /* gaya tanpa langit */ }
+  const L0 = on ? { anchor: 'viewport', color: '#b9c5d8', intensity: 0.2, position: [1.4, 300, 40] } : normalLight();
+  map.setLight(Object.assign(L0, { intensity: L0.intensity * (1 - 0.55 * night), color: night > 0.5 ? '#9fb2d6' : L0.color }));
+  fade('pb-wx-dim', Math.max(on ? (state.dark ? 0.18 : 0.24) : 0, night * 0.5));
+  if (on && THREE && !map.getLayer('pb-wx-3d')) map.addLayer(wxLayer);
+  else if (!on && map.getLayer('pb-wx-3d')) map.removeLayer('pb-wx-3d');
+  $('#wxOn').checked = wx.on; $('#wxOut').textContent = on ? 'Hujan petir' : 'Cerah';
+}
+async function setWx(on) {
+  wx.on = on;
+  if (on && !wx.storms.length) { wx.storms = [{ x: view.cx, y: view.cy, r: 3.5, i: 1 }, { x: view.cx + 2.5, y: view.cy - 1.5, r: 2.4, i: 0.75 }]; }
+  if (on && !THREE) {
+    $('#wxOut').textContent = 'Memuat…';
+    try { await loadThree(); } catch (err) { wx.on = false; toast('Pustaka three.js untuk efek cuaca tidak bisa dimuat. Periksa koneksi internet.', 6000); }
+  }
+  applyWxLook(); requestDraw();
+}
+
+/* ---- genangan basah: kilau riak bergerak di atas air (canvas source animasi, dimasker oleh kedalaman air) ---- */
+const WXW = GX, WXH = GY;   // resolusi raster cuaca = sel 100 m
+const wxWaterCv = mkCanvas(WXW, WXH), wxStormCv = mkCanvas(120, 85), wxSlideCv = mkCanvas(WXW, WXH), wxShineCv = mkCanvas(WXW * 2, WXH * 2);
+const ripple = (() => {
+  const cv = mkCanvas(96, 96), g = cv.getContext('2d'), r = mulberry32(5);
+  for (let i = 0; i < 38; i++) { const x = r() * 96, y = r() * 96, w = 4 + r() * 10; g.strokeStyle = `rgba(255,255,255,${0.35 + r() * 0.5})`; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x, y, w, w * 0.35, 0, 0, TAU); g.stroke(); }
+  return cv;
+})();
+let shineT = 0;
+function drawShine() {
+  const g = wxShineCv.getContext('2d'), w = wxShineCv.width, h = wxShineCv.height, t = performance.now() / 1000;
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+  const pat = g.createPattern(ripple, 'repeat'); pat.setTransform(new DOMMatrix().translate((t * 9) % 96, (t * 4) % 96));
+  g.fillStyle = pat; g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 2.1); g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+  g.globalCompositeOperation = 'destination-in'; g.imageSmoothingEnabled = true; g.drawImage(wxWaterCv, 0, 0, w, h);
+}
+function shineLoop() { if (wx.on && state.layers.hujan && TL.sim) { const n = performance.now(); if (n - shineT > 80) { shineT = n; drawShine(); } } requestAnimationFrame(shineLoop); }
+requestAnimationFrame(shineLoop);
+
 /* ---- pilih titik dan detail koordinat ---- */
 let _FL = null;
 function floodLevelGrid() {   // tinggi muka air minimum agar tiap sel tergenang (model bathtub terhubung ke laut)
@@ -937,12 +1151,14 @@ function renderDetail(sel) {
   const pos = v => clamp(v / 3.5 * 100, 0, 100) + '%';
   box.innerHTML = `<div class="d-title"><span class="d-badge">${badge}</span><h3>${esc(title)}</h3></div><p class="d-sub">${esc(llTxt)}</p>
   <div class="lvl"><div class="lvl-head"><span>Skenario banjir</span><b>+${f1(lv)} m</b></div><div class="lvl-bar"><i style="left:${pos(lv)}"></i>${thr <= 3.5 ? `<i class="thr" style="left:${pos(thr)}"></i>` : ''}</div><div class="lvl-scale"><span>0</span><span>+3,5 m</span></div></div>
+  ${tlHydroHTML(sel)}
   <table class="kv">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>
   <div class="d-actions"><button type="button" class="btn" data-a="center">Lihat 3D di peta</button><button type="button" class="btn" data-a="copy">Salin koordinat</button><button type="button" class="btn" data-a="sgl">Lihat di Streets GL</button><button type="button" class="btn primary" data-a="mall">Nilai untuk mall</button></div>`;
   box.querySelector('[data-a=center]').onclick = () => flyTo({ cx: x, cy: y, z: Math.max(view.z, zOfZoom(16.2)) }, 1400);
   box.querySelector('[data-a=copy]').onclick = () => { try { navigator.clipboard.writeText(llTxt).then(() => toast('Koordinat disalin: ' + llTxt, 2400), () => toast(llTxt, 4000)); } catch (e) { toast(llTxt, 4000); } };
   box.querySelector('[data-a=sgl]').onclick = () => sglShow(x, y, { label: title + ' · ' + lokasiNama(x, y) });
   box.querySelector('[data-a=mall]').onclick = () => ask('Apakah titik ini cocok untuk mall baru?');
+  tlHydroMark();
 }
 function selectPoint(x, y, fac) {
   const c = cellOf(x, y);
@@ -980,7 +1196,9 @@ const ICONS = {
   jalan: '<path d="M7 21L9.5 3M17 21l-2.5-18M12 4v3M12 10v3M12 16v3"/>',
   penduduk: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c3 0 4.8 2 4.8 5"/>',
   zonasi: '<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/>',
-  sungai: '<path d="M4 3c4 3 0 6 4 9s0 6 4 9M14 3c4 3 0 6 4 9"/>'
+  sungai: '<path d="M4 3c4 3 0 6 4 9s0 6 4 9M14 3c4 3 0 6 4 9"/>',
+  hujan: '<path d="M6 14a4 4 0 0 1 .6-7.9A6 6 0 0 1 18 7.5a3.5 3.5 0 0 1 0 6.5"/><path d="M8 17l-1 3M12 16l-1 4M16 17l-1 3"/>',
+  longsor: '<path d="M3 20h18L9 6z"/><circle cx="16" cy="12" r="1.6"/><circle cx="18.5" cy="16" r="1.2"/>'
 };
 const LROWS = [
   { g: 'Analisis dampak' },
@@ -993,7 +1211,10 @@ const LROWS = [
   { k: 'jalan', c: '#ffd479', lab: 'ruas jalan sintetis', v: () => [E, f0, 'ruas'] },
   { k: 'penduduk', c: '#f08a3c', lab: 'penduduk sintetis', v: () => [totalPop / 1e6, n => f1(n), 'juta'] },
   { k: 'zonasi', c: '#d65fa0', lab: 'zonasi RTRW sintetis', v: () => [5, f0, 'jenis'] },
-  { k: 'sungai', c: '#8cc4e4', lab: 'sungai', v: () => [RIVERS.length, f0, 'sungai'] }
+  { k: 'sungai', c: '#8cc4e4', lab: 'sungai', v: () => [RIVERS.length, f0, 'sungai'] },
+  { g: 'Cuaca (simulasi)' },
+  { k: 'hujan', c: '#7fb2ff', lab: 'air pada waktu simulasi', v: () => [TL.sim ? TL.sim.stats[Math.floor(TL.t)].area : 0, f1, 'km²'] },
+  { k: 'longsor', c: '#d9822b', lab: 'lereng rawan longsor tinggi', v: () => [TL.sim && TL.sim.stats[Math.floor(TL.t)].slideHi || 0, f1, 'km²'] }
 ];
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>';
 const lrowsEl = $('#lrows');
@@ -1033,6 +1254,8 @@ function renderLegend() {
   if (Ls.zonasi) rows.push(`<div class="lg-title">Zonasi (sintetis)</div>` + ['dagang', 'permukiman', 'industri', 'rth', 'lindung'].map(k => `<div class="lg-row"><span class="sw" style="background:${ZONES[k].color}"></span>${ZONES[k].label}</div>`).join(''));
   if (Ls.fasilitas) rows.push(`<div class="lg-row">${FCOL.map((c, i) => `<span class="it"><span class="sw pt" style="background:${c}">${FGLY[i]}</span>${FTYPE[i]}</span>`).join('')}</div>`);
   if (Ls.mall) rows.push(`<div class="lg-row"><span class="sw pt sq" style="background:#6e5be8">M</span>Mall eksisting</div>`);
+  if (TL.sim && Ls.hujan) rows.push(`<div class="lg-title">Kondisi air (simulasi waktu)</div>` + (TL.sim.kind === 'hujan' ? `<div class="lg-row"><span class="sw" style="background:rgba(38,52,72,.55)"></span>Bayangan awan: hujan turun, tanah basah</div>` : '') + WCLASS.map(wc => `<div class="lg-row wcl"><span class="sw" style="background:rgba(${wc.col.slice(0, 3).join(',')},.95)"></span><span><b>${wc.label}</b> ${wc.range}<small>${wc.note}</small></span></div>`).join('') + `<div class="lg-row">${ln('#b3122e', 3)}Jalan putus (air > 30 cm atau longsor)</div>`);
+  if (TL.sim && TL.sim.kind === 'hujan' && Ls.longsor) rows.push(`<div class="lg-row"><span class="sw" style="background:#c4541c"></span>Rawan longsor tinggi</div><div class="lg-row"><span class="sw" style="background:rgba(232,150,60,.55)"></span>Rawan longsor sedang</div>`);
   if (state.proposals.length) rows.push(`<div class="lg-row">${ln(PROP, 5, PROP)}Usulan ruas baru</div>`);
   if (is3D && state.base !== 'sintetis') rows.push(`<div class="lg-title">Bangunan 3D (tinggi dari OSM)</div>` + BLDG.map(b => `<div class="lg-row"><span class="sw" style="background:${state.dark ? b.dark : b.light}"></span>${b.label}</div>`).join('') + `<div class="lg-note">Arahkan kursor ke bangunan untuk melihat tinggi. Bangunan tanpa data tinggi di OSM digambar rendah.</div>`);
   $('#legend').innerHTML = rows.join('');
@@ -1057,7 +1280,7 @@ function provHTML(p) {
   <h3>Layer</h3><ul>${p.layers.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
   <h3>Sistem koordinat</h3><ul><li>${esc(p.crs || 'Tampil di EPSG:4326. Luas dan jarak dihitung pada bidang lokal dalam km; di produksi memakai EPSG:32749 (UTM 49S).')}</li></ul>
   <h3>Asumsi dan batas</h3><ul>${p.assum.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-  <h3>Setara di produksi (PostGIS)</h3><pre>${esc(p.sql)}</pre></div></details>`;
+  ${p.sql ? `<h3>Setara di produksi (PostGIS)</h3><pre>${esc(p.sql)}</pre>` : ''}</div></details>`;
 }
 function toSpeech(t) {
   return t.replace(/<[^>]+>/g, '').replace(/km²/g, 'kilometer persegi').replace(/(\d)\s?km\b/g, '$1 kilometer').replace(/(\d)\s?m\b/g, '$1 meter')
@@ -1106,9 +1329,14 @@ async function runFlood(level) {
     `Pada tinggi muka air +${L} m dpl, perkiraan genangan seluas ${f1(st.area)} km², atau ${f0(st.share * 100)}% daratan wilayah contoh. Sekitar ${ringkas(st.pop)} penduduk, ${f0(st.roads)} ruas jalan sepanjang ${f1(st.km)} km, dan ${f0(facTot)} fasilitas berada di zona genangan. Dampak penduduk terbesar ada di ${st.topZone}.`;
   const hi = series.reduce((a, b) => b.p > a.p ? b : a, series[0]);
   const extra = el('div', 'chart', barChart(series, level) + `<p class="cap">Penduduk di zona genangan menurut tinggi muka air. Batang biru: skenario yang sedang tampil.</p>`);
+  // simulasi waktu 7 hari: pasang surut biasa, lalu gelombang badai mulai hari ke-4 sampai muka air +L m
+  const rob = simulateRob(level); state.layers.genangan = false; state.layers.dampak = false; syncLayerChecks();
+  tlLoad(rob, 0); setWx(false); tlPlay(true);
+  const story = tlStory(rob);
+  extra.insertAdjacentHTML('beforeend', `<h3 class="tl-h">Simulasi waktu 7 hari</h3>${tlChartHTML(rob)}`); extra.appendChild(story.box);
   addBot({
-    tools: [[`analisis_genangan(tinggi=${L} m)`, `${f0(ms)} ms`], ['dampak_aset(jalan, fasilitas, penduduk)', 'sel 100 m']],
-    lead, say: lead + ' Ini perkiraan kasar: air laut dianggap naik merata, tanpa hujan, drainase, atau pompa.',
+    tools: [[`analisis_genangan(tinggi=${L} m)`, `${f0(ms)} ms`], ['dampak_aset(jalan, fasilitas, penduduk)', 'sel 100 m'], ['simulasi_rob_per_jam(pasang surut + gelombang badai)', '168 jam']],
+    lead: lead + ' Dalam simulasi waktu: ' + story.txt, say: lead + ' Ini perkiraan kasar: air laut dianggap naik merata, tanpa hujan, drainase, atau pompa.',
     tiles: [
       { k: 'Luas genangan', v: `${f1(st.area)} <small>km²</small>`, s: `${f0(st.share * 100)}% daratan`, cls: 'crit' },
       { k: 'Penduduk terdampak', v: ringkas(st.pop), s: `${f0(st.pop / totalPop * 100)}% dari ${ringkas(totalPop)}` },
@@ -1324,6 +1552,352 @@ function run3D() {
   });
 }
 
+/* ---- alat 5: simulasi hujan petir beberapa hari (neraca air sederhana per sel 100 m) ----
+   Per hari: hujan × bobot sel badai → limpasan (koefisien zonasi, naik saat tanah jenuh) →
+   (a) genangan lokal di cekungan bila melebihi kapasitas drainase, (b) debit tiap DAS dibanding kapasitas alur sungai,
+   luapan menggenangi dataran rendah dekat sungai, (c) lereng jenuh menjadi rawan longsor, (d) sambaran petir.
+   Lalu dampak: penduduk, jalan putus, fasilitas tergenang, dan akses jaringan ke RS/puskesmas. */
+const RUNOFF_C = { dagang: 0.82, industri: 0.78, permukiman: 0.62, rth: 0.3, lindung: 0.22, laut: 0 };
+const DRAIN_MM = { dagang: 38, industri: 34, permukiman: 30, rth: 60, lindung: 70, laut: 0 };   // kapasitas drainase per hari
+const SOIL_CAP = 160;   // mm tampungan tanah sebelum jenuh
+let _wxStatic = null;
+function wxStatic() {   // besaran tetap per sel: DAS, elevasi relatif terhadap dasar sungai, kecekungan, kemiringan
+  if (_wxStatic) return _wxStatic;
+  const basin = new Int8Array(NCELL).fill(-1), rel = new Float32Array(NCELL), low = new Float32Array(NCELL), slope = new Float32Array(NCELL), rdist = new Float32Array(NCELL);
+  for (let c = 0; c < NCELL; c++) {
+    if (!land[c]) continue;
+    const gx = c % GX, gy = (c / GX) | 0, x = (gx + .5) * CELL, y = (gy + .5) * CELL;
+    let bi = 0, bd = 1e9; RIVERS.forEach((r, i) => { const d = Math.abs(x - riverX(r, y)); if (d < bd) { bd = d; bi = i; } });
+    basin[c] = bi; rdist[c] = bd; rel[c] = elev[c] - elevation(riverX(RIVERS[bi], y), y);
+    let s = 0, n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = gx + dx, yy = gy + dy; if (xx < 0 || yy < 0 || xx >= GX || yy >= GY) continue; const cc = yy * GX + xx; if (land[cc]) { s += elevS[cc]; n++; } }
+    low[c] = clamp(s / n - elevS[c], 0, 2);
+    slope[c] = Math.hypot(gEx[c], gEy[c]);   // m per km
+  }
+  const sl = []; for (let c = 0; c < NCELL; c++) if (land[c] && elev[c] > 25) sl.push(slope[c]); sl.sort((a, b) => a - b);
+  const q = p => sl[Math.min(sl.length - 1, Math.floor(sl.length * p))] || 1e9;
+  return (_wxStatic = { basin, rel, low, slope, rdist, slopeMed: q(0.8), slopeHi: q(0.93) });
+}
+let _adjEdge = null;
+function adjEdge() { if (_adjEdge) return _adjEdge; const a = new Int32Array(2 * E), p = adjStart.slice(0, NN); for (let k = 0; k < E; k++) { a[p[EA[k]]++] = k; a[p[EB[k]]++] = k; } return (_adjEdge = a); }
+function dijkstraBlocked(sources, blocked) {
+  const ae = adjEdge(), saved = adjLen.slice();
+  for (let p = 0; p < ae.length; p++) if (blocked[ae[p]]) adjLen[p] = Infinity;
+  const d = dijkstra(sources); adjLen.set(saved); return d;
+}
+const RAIN_PATTERN = [48, 72, 40, 96, 84, 118, 62, 92, 76, 54, 66, 88, 58, 44];
+function stormArea(t) {
+  const col = /barat/.test(t) ? 0 : /timur/.test(t) ? 2 : 1, rx = RIVERS[col], band = /pesisir|pantai/.test(t) ? 'pesisir' : /kota|pusat/.test(t) && !/perbukitan|hulu|bukit/.test(t) ? 'kota' : 'hulu';
+  const yy = { hulu: [4.2, 7.6], kota: [7.2, 10.2], pesisir: [10.5, 12.6] }[band], x = rx.x0 + 0.3;
+  const names = ['Barat', 'Tengah', 'Timur'][col];
+  return { label: band === 'hulu' ? `Perbukitan dan Kota ${names}` : band === 'kota' ? `Kota ${names}` : `Pesisir ${names}`, col,
+    cells: [{ x: x - 0.4, y: yy[0], r: 3.3, i: 1 }, { x: x + 1.4, y: yy[1], r: 2.7, i: 0.85 }, { x: x - 2.1, y: (yy[0] + yy[1]) / 2, r: 2.1, i: 0.7 }] };
+}
+/* ---- simulasi berbasis waktu (per jam) dan pemutar waktu ----
+   Dua skenario memakai mesin yang sama: hujan petir beberapa hari (neraca air per jam) dan banjir rob (pasang surut + gelombang badai).
+   Kedalaman air tiap sel disimpan per jam (Uint8, langkah 1,5 cm), lalu diinterpolasi saat diputar dengan percepatan x1 sampai x10000. */
+const DQ = 0.015;   // m per langkah kuantisasi kedalaman
+const WCLASS = [   // kelas kondisi air: batas bawah (m), nama, arti di lapangan, warna
+  { min: 0.02, key: 'genangan', label: 'Genangan', range: '2–10 cm', note: 'jalan licin, masih bisa dilalui', col: [150, 222, 255, 150] },
+  { min: 0.1, key: 'rendah', label: 'Banjir rendah', range: '10–30 cm', note: 'motor sulit lewat, selokan meluap', col: [88, 178, 250, 185] },
+  { min: 0.3, key: 'sedang', label: 'Banjir sedang', range: '30–70 cm', note: 'air masuk rumah, mobil kecil tidak bisa lewat', col: [38, 126, 228, 205] },
+  { min: 0.7, key: 'tinggi', label: 'Banjir tinggi', range: '70–150 cm', note: 'setinggi dada, evakuasi dengan perahu', col: [18, 74, 184, 220] },
+  { min: 1.5, key: 'sangat', label: 'Banjir sangat tinggi', range: '> 150 cm', note: 'melebihi tinggi orang dewasa, lantai 1 terendam', col: [84, 34, 156, 228] }
+];
+const wclassOf = d => { for (let k = WCLASS.length - 1; k >= 0; k--) if (d >= WCLASS[k].min) return k; return -1; };
+const hhmm = t => String(Math.floor(((t % 24) + 24) % 24)).padStart(2, '0') + '.' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
+const clockTxt = t => `Hari ${Math.floor(t / 24) + 1} pukul ${hhmm(t)}`;
+const dayPart = t => { const h = ((t % 24) + 24) % 24; return h < 5 ? 'dini hari' : h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18.5 ? 'sore' : 'malam'; };
+const darkness = t => { const h = ((t % 24) + 24) % 24, s = Math.sin(Math.PI * (h - 6) / 12); return s > 0 ? Math.max(0, 1 - Math.pow(s, 0.45) * 1.15) : 1; };   // 0 siang, 1 malam
+const DIURNAL = (() => { const w = []; for (let h = 0; h < 24; h++) w.push(0.12 + 2.3 * Math.exp(-((h - 15.5) ** 2) / (2 * 2.2 ** 2)) + 1.2 * Math.exp(-((h - 20.5) ** 2) / (2 * 1.6 ** 2)) + 0.25 * Math.exp(-((h - 3.5) ** 2) / (2 * 2 ** 2))); const s = w.reduce((a, b) => a + b, 0); return w.map(v => v / s); })();
+
+// statistik satu jam dari kedalaman (Uint8) dan rawan longsor
+function tlHourStats(q, off, slide, extra) {
+  const cls = [0, 0, 0, 0, 0]; let popA = 0, popS = 0, maxD = 0, maxC = -1;
+  for (let c = 0; c < NCELL; c++) {
+    const v = q[off + c]; if (!v) continue; const d = v * DQ, k = wclassOf(d); if (k < 0) continue;
+    cls[k]++; if (d >= 0.1) popA += pop[c]; if (d >= 0.5) popS += pop[c]; if (d > maxD) { maxD = d; maxC = c; }
+  }
+  let cut = 0, km = 0, cutSlide = 0;
+  for (let k = 0; k < E; k++) { const c = ECELL[k], d = q[off + c] * DQ, s = slide && slide[c] === 2; if (d > 0.3 || s) { cut++; km += ELEN[k]; if (s) cutSlide++; } }
+  const facWet = [0, 0, 0]; for (const f of FAC) if (q[off + f.c] * DQ > 0.3) facWet[f.t]++;
+  const a = cls.map(n => n * CELL * CELL);
+  return Object.assign({ cls: a, area: a.reduce((s, v) => s + v, 0), popA, popS, maxD, maxC, cut, km, cutSlide, facWet }, extra);
+}
+
+/* ---- skenario 1: hujan petir per jam ---- */
+function simulateRainHourly(days, area) {
+  const S = wxStatic(), AREA = CELL * CELL * 1e6, POSTD = 3, HN = (days + POSTD) * 24, rr = mulberry32(900 + days * 13 + area.col);
+  const dayR = Array.from({ length: days }, (_, d) => RAIN_PATTERN[d % RAIN_PATTERN.length]), shift = dayR.map(() => Math.round((rr() - 0.5) * 3));
+  const rainH = new Float32Array(HN); for (let t = 0; t < days * 24; t++) { const d = Math.floor(t / 24), h = t % 24; rainH[t] = dayR[d] * DIURNAL[(h - shift[d] + 24) % 24] * (0.75 + 0.5 * rr()); }
+  const peakH = Math.max(...rainH);
+  const stormsAt = t => area.cells.map((s, i) => ({ x: s.x + (t / 24) * 0.12 + Math.sin(t / 24 * 1.3 + i) * 0.35, y: s.y + Math.cos(t / 24 * 0.9 + i) * 0.3, r: s.r, i: s.i }));
+  // bobot spasial badai per hari (posisi sel bergeser pelan)
+  const wDay = Array.from({ length: days + POSTD }, (_, d) => { const st = stormsAt(d * 24 + 12), w = new Float32Array(NCELL); if (d >= days) return w; for (let c = 0; c < NCELL; c++) if (land[c]) w[c] = stormAt(((c % GX) + .5) * CELL, (((c / GX) | 0) + .5) * CELL, st); return w; });
+  // DAS per segmen 1 km; kapasitas alur dirancang untuk debit puncak hujan 45 mm/hari, koefisien 0,6
+  const NSEG = Math.ceil(GY / 10), seg = gy => Math.floor(gy / 10);
+  const upA = RIVERS.map(() => new Float64Array(NSEG)); for (let c = 0; c < NCELL; c++) if (land[c]) upA[S.basin[c]][seg((c / GX) | 0)] += AREA;
+  const cap = upA.map(a => { const o = new Float64Array(NSEG); let s = 0; for (let j = 0; j < NSEG; j++) { s += a[j]; o[j] = s * 0.045 * 0.6 / 24 * 1.5; } return o; });
+  const UH = [0.08, 0.2, 0.22, 0.18, 0.13, 0.09, 0.06, 0.04];   // hidrograf satuan (per jam)
+  const LAGH = 0.4, HIST = 24, hist = RIVERS.map(() => Array.from({ length: NSEG }, () => new Float64Array(HIST)));
+  const soil = new Float32Array(NCELL), pond = new Float32Array(NCELL), riv = new Float32Array(NCELL), cum = new Float32Array(NCELL), slide = new Uint8Array(NCELL);
+  const q = new Uint8Array(HN * NCELL), slides = [], stats = [], over = [], storms = [], seaL = null;
+  for (let t = 0; t < HN; t++) {
+    const d = Math.floor(t / 24), w = wDay[d], R = rainH[t], inflow = RIVERS.map(() => new Float64Array(NSEG));
+    for (let c = 0; c < NCELL; c++) {
+      if (!land[c]) continue;
+      const gx = c % GX, gy = (c / GX) | 0, zn = zoneAt((gx + .5) * CELL, (gy + .5) * CELL);
+      const r = R * w[c]; cum[c] += r;
+      const sat = Math.min(1, soil[c] / SOIL_CAP), C0 = RUNOFF_C[zn] || 0.5, Ce = C0 + (1 - C0) * Math.pow(sat, 1.6), qq = r * Ce;
+      soil[c] = Math.max(0, soil[c] + r - qq - 0.3);
+      inflow[S.basin[c]][seg(gy)] += qq / 1000 * AREA;
+      const ex = Math.max(0, qq - DRAIN_MM[zn] / 24 * 1.8);
+      pond[c] = Math.min(1.6, pond[c] * (r > 0.5 ? 0.985 : 0.95) + ex / 1000 * (1.5 + 7 * S.low[c]));   // surut lebih cepat saat reda
+      if (elev[c] > 25 && soil[c] > 0.7 * SOIL_CAP && cum[c] > 220) slide[c] = Math.max(slide[c], S.slope[c] >= S.slopeHi ? 2 : S.slope[c] >= S.slopeMed ? 1 : 0);
+      else if (soil[c] < 0.5 * SOIL_CAP && slide[c]) slide[c] = 0;
+    }
+    // penelusuran debit: aliran dari segmen hulu tiba di hilir setelah 0,4 jam per km, disebar hidrograf satuan
+    const stage = RIVERS.map((_, b) => {
+      for (let j = 0; j < NSEG; j++) { const hb = hist[b][j]; hb.copyWithin(1, 0, HIST - 1); hb[0] = inflow[b][j]; }
+      const st = new Float32Array(NSEG);
+      for (let j = 0; j < NSEG; j++) {
+        let Q = 0;
+        for (let i = 0; i <= j; i++) { const lag = (j - i) * LAGH, l0 = Math.floor(lag), fr = lag - l0; for (let k = 0; k < UH.length; k++) { const a = k + l0; if (a < HIST) Q += hist[b][i][a] * UH[k] * (1 - fr); if (a + 1 < HIST) Q += hist[b][i][a + 1] * UH[k] * fr; } }
+        st[j] = Q > cap[b][j] ? clamp(Q / cap[b][j] - 1, 0, 3.2) : 0;
+      }
+      return st;
+    });
+    over.push(stage.map(st => st.some(v => v > 0.3)));   // meluap berarti: muka air 30 cm di atas tanggul
+    const off = t * NCELL;
+    for (let c = 0; c < NCELL; c++) {
+      if (!land[c]) continue;
+      const h = stage[S.basin[c]][seg((c / GX) | 0)], target = h > 0 && S.rdist[c] < 1.3 ? Math.max(0, h - Math.max(0, S.rel[c] + 0.8)) : 0;
+      riv[c] += (target - riv[c]) * (target > riv[c] ? 0.35 : 0.08);
+      const dp = Math.max(pond[c], riv[c]); q[off + c] = dp < 0.005 ? 0 : Math.min(255, Math.round(dp / DQ));
+    }
+    if (t % 3 === 0) slides.push(slide.slice());
+    const st = stormsAt(t).map(s => Object.assign(s, { i: s.i * (R > 0.05 ? 0.35 + 0.65 * R / peakH : 0) }));
+    storms.push(st);
+    let sat = 0, sc = 0; for (let c = 0; c < NCELL; c += 7) if (w[c] > 0.6 || (d >= days && wDay[days - 1][c] > 0.6)) { sat += Math.min(1, soil[c] / SOIL_CAP); sc++; }
+    let slideHi = 0; for (let c = 0; c < NCELL; c++) if (slide[c] === 2) slideHi++;
+    stats.push(tlHourStats(q, off, slide, { rain: R, sat: sc ? sat / sc : 0, slideHi: slideHi * CELL * CELL, over: over[t] }));
+  }
+  return { kind: 'hujan', label: area.label, area, days, hours: HN, rainH, peakH, dayR, q, slides, stats, storms, wDay, seaL };
+}
+
+/* ---- skenario 2: banjir rob (pasang surut + gelombang badai) per jam ---- */
+function simulateRob(peak) {
+  const HN = 7 * 24, A = 0.35, S0 = Math.max(0, peak - 0.2), q = new Uint8Array(HN * NCELL), dep = new Float32Array(NCELL), seaL = new Float32Array(HN), stats = [];
+  const surge = t => t < 78 ? 0 : t < 117 ? S0 * smoothstep((t - 78) / 39) : t < 126 ? S0 : S0 * (1 - smoothstep((t - 126) / 34)) + 0.1 * smoothstep((t - 126) / 34) * (t < 160 ? 1 : 0);
+  const coastD = new Float32Array(NCELL); for (let c = 0; c < NCELL; c++) coastD[c] = coastY(((c % GX) + .5) * CELL) - (((c / GX) | 0) + .5) * CELL;
+  for (let t = 0; t < HN; t++) {
+    const W = -0.15 + A * Math.cos(TAU * (t - 117) / 12.42) + surge(t);   // pasang tertinggi tepat Hari 5 pukul 21.00 seaL[t] = W;
+    const { mask } = floodFor(Math.max(0, W)), off = t * NCELL;
+    for (let c = 0; c < NCELL; c++) {
+      if (!land[c]) continue;
+      const target = mask[c] ? Math.max(0, W - elev[c]) : 0, rate = target > dep[c] ? 0.55 * Math.exp(-Math.max(0, coastD[c]) / 3) : 0.12;
+      dep[c] += (target - dep[c]) * rate; q[off + c] = dep[c] < 0.005 ? 0 : Math.min(255, Math.round(dep[c] / DQ));
+    }
+    stats.push(tlHourStats(q, off, null, { sea: W }));
+  }
+  return { kind: 'rob', label: `Banjir rob +${f1(peak)} m`, peak, hours: HN, seaL, q, stats, storms: null, slides: null };
+}
+
+/* ---- kejadian penting untuk narasi dan penanda di linimasa ---- */
+function tlEvents(sim) {
+  const S = sim.stats, ev = [], cname = c => c >= 0 ? lokasiNama(((c % GX) + .5) * CELL, (((c / GX) | 0) + .5) * CELL) : '';
+  const firstRain = sim.rainH ? sim.rainH.findIndex(v => v > 0.5) : -1;
+  if (firstRain >= 0) ev.push({ t: firstRain, k: 'hujan', txt: 'Hujan pertama turun', sub: 'tanah masih menyerap' });
+  WCLASS.forEach((wc, k) => {
+    const t = S.findIndex(s => s.cls.slice(k).reduce((a, b) => a + b, 0) >= 0.05);
+    if (t >= 0) ev.push({ t, k: wc.key, txt: `${wc.label} pertama (${wc.range})`, sub: `${cname(S[t].maxC)}; ${wc.note}` });
+  });
+  if (sim.kind === 'hujan') {
+    ['Kali Barat', 'Kali Tengah', 'Kali Timur'].forEach((nm, i) => { const t = S.findIndex(s => s.over[i]); if (t >= 0) ev.push({ t, k: 'sungai', txt: `${nm} meluap`, sub: 'debit melebihi kapasitas alur' }); });
+    const ts = S.findIndex(s => s.slideHi > 0.05); if (ts >= 0) ev.push({ t: ts, k: 'longsor', txt: 'Lereng mulai rawan longsor', sub: 'tanah jenuh setelah hujan kumulatif lebih dari 220 mm' });
+  }
+  const pk = S.reduce((b, s, i) => s.area > S[b].area ? i : b, 0);
+  if (S[pk].area > 0.05) {
+    ev.push({ t: pk, k: 'puncak', txt: 'Puncak genangan', sub: `${f1(S[pk].area)} km², kedalaman maks ${f1(S[pk].maxD)} m di ${cname(S[pk].maxC)}` });
+    const ts = S.findIndex((s, i) => i > pk && s.area < S[pk].area * 0.2); if (ts > 0) ev.push({ t: ts, k: 'surut', txt: 'Air surut', sub: `tersisa ${f1(S[ts].area)} km²` });
+  }
+  return ev.sort((a, b) => a.t - b.t);
+}
+
+/* ---- pemutar waktu ---- */
+const TL = { sim: null, t: 0, playing: false, speed: 10000, lastReal: 0, lastHour: -1, lastDraw: 0, events: [], hydroCache: new Map() };
+const tlEl = $('#tl');
+function tlLoad(sim, startAt = 0) {
+  TL.sim = sim; TL.t = startAt; TL.lastHour = -1; TL.events = tlEvents(sim); TL.hydroCache.clear();
+  tlEl.hidden = false; document.body.classList.add('tl-on');
+  $('#tlRange').max = sim.hours - 1; $('#tlTitle').textContent = sim.label;
+  $('#tlSvg').innerHTML = tlTrackSvg(sim);
+  state.layers.hujan = true; if (sim.kind === 'hujan') state.layers.longsor = true; syncLayerChecks();
+  tlRender(true); renderLegend();
+}
+function tlClose() {
+  tlPlay(false); TL.sim = null; tlEl.hidden = true; document.body.classList.remove('tl-on');
+  wx.storms = []; applyWxLook(); state.layers.hujan = false; state.layers.longsor = false; syncLayerChecks();
+  const cut = map.getSource('pb-wx-cut'); if (cut) cut.setData(fc([]));
+  fade('pb-wx-dim', 0); renderLegend(); if (state.sel) renderDetail(state.sel);
+}
+function tlPlay(on) {
+  TL.playing = on && !!TL.sim; if (TL.playing && TL.t >= TL.sim.hours - 1.01) TL.t = 0;
+  const b = $('#tlPlay'); b.innerHTML = TL.playing ? '<svg viewBox="0 0 12 12"><rect x="2.5" y="2" width="2.6" height="8" fill="currentColor"/><rect x="6.9" y="2" width="2.6" height="8" fill="currentColor"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M3 1.8l7 4.2-7 4.2z" fill="currentColor"/></svg>';
+  b.setAttribute('aria-label', TL.playing ? 'Jeda' : 'Putar'); TL.lastReal = performance.now();
+}
+function tlSeek(t) { TL.t = clamp(t, 0, TL.sim.hours - 1); tlRender(true); }
+function tlSpeedTxt() { const s = TL.sim; if (!s) return ''; const secs = s.hours * 3600 / TL.speed; return secs < 120 ? `${f0(secs)} detik` : secs < 7200 ? `${f0(secs / 60)} menit` : secs < 172800 ? `${f1(secs / 3600)} jam` : `${f0(secs / 86400)} hari`; }
+function tlLoop(now) {
+  if (TL.sim && TL.playing) {
+    const dt = Math.min(0.25, (now - TL.lastReal) / 1000); TL.lastReal = now;
+    TL.t += dt * TL.speed / 3600;
+    if (TL.t >= TL.sim.hours - 1) { TL.t = TL.sim.hours - 1; tlPlay(false); }
+    if (now - TL.lastDraw > 66 || !TL.playing) tlRender(false);
+  }
+  requestAnimationFrame(tlLoop);
+}
+requestAnimationFrame(tlLoop);
+
+// kedalaman satu sel pada waktu t (interpolasi antar jam)
+function tlDepth(c, t = TL.t) { const s = TL.sim; if (!s || c < 0) return 0; const h = Math.floor(t), h1 = Math.min(h + 1, s.hours - 1), f = t - h; return (s.q[h * NCELL + c] * (1 - f) + s.q[h1 * NCELL + c] * f) * DQ; }
+function tlRender(force) {
+  const s = TL.sim; if (!s) return; TL.lastDraw = performance.now();
+  const t = TL.t, h = Math.floor(t), h1 = Math.min(h + 1, s.hours - 1), f = t - h, N = NCELL, q = s.q, o0 = h * N, o1 = h1 * N;
+  // air: warna bertingkat per kelas; tanah basah tipis saat hujan
+  const g = wxWaterCv.getContext('2d'), im = g.createImageData(WXW, WXH), a = im.data;
+  for (let c = 0; c < N; c++) {
+    const v0 = q[o0 + c], v1 = q[o1 + c]; let col = null;
+    if (v0 || v1) { const k = wclassOf((v0 * (1 - f) + v1 * f) * DQ); if (k >= 0) col = WCLASS[k].col; }
+    if (!col) continue;
+    const gx = c % GX, gy = (c / GX) | 0, o = ((GY - 1 - gy) * WXW + gx) * 4; a[o] = col[0]; a[o + 1] = col[1]; a[o + 2] = col[2]; a[o + 3] = col[3];
+  }
+  g.putImageData(im, 0, 0); pushCanvas('pb-wx-water');
+  // badai untuk efek visual (posisi bergerak halus)
+  if (s.storms) { const A0 = s.storms[h], A1 = s.storms[h1]; wx.storms = A0.map((p, i) => ({ x: lerp(p.x, A1[i].x, f), y: lerp(p.y, A1[i].y, f), r: p.r, i: lerp(p.i, A1[i].i, f) })); }
+  else wx.storms = [];
+  $('#tlRange').value = t; $('#tlClock').textContent = `Hari ${Math.floor(t / 24) + 1} · ${hhmm(t)}`; $('#tlPhase').textContent = dayPart(t);
+  $('#tlEta').textContent = `${s.hours / 24} hari ≈ ${tlSpeedTxt()}`;
+  if (h !== TL.lastHour || force) { TL.lastHour = h; tlHourChanged(h); }
+  map.triggerRepaint();
+}
+function tlHourChanged(h) {
+  const s = TL.sim, St = s.stats[h];
+  // jalan putus, rawan longsor, bayangan awan
+  const cut = map.getSource('pb-wx-cut'), rf = roadFeatures(), sl = s.slides ? s.slides[Math.min(s.slides.length - 1, Math.floor(h / 3))] : null;
+  if (cut) { const fts = []; for (let k = 0; k < E; k++) { const c = ECELL[k]; if (s.q[h * NCELL + c] * DQ > 0.3 || (sl && sl[c] === 2)) fts.push(rf[k]); } cut.setData(fc(fts)); }
+  { const gg = wxSlideCv.getContext('2d'), im = gg.createImageData(WXW, WXH), a = im.data;
+    if (sl) for (let c = 0; c < NCELL; c++) { const v = sl[c]; if (!v) continue; const o = ((GY - 1 - ((c / GX) | 0)) * WXW + c % GX) * 4; a[o] = v === 2 ? 196 : 232; a[o + 1] = v === 2 ? 84 : 150; a[o + 2] = v === 2 ? 28 : 60; a[o + 3] = v === 2 ? 215 : 120; }
+    gg.putImageData(im, 0, 0); pushCanvas('pb-wx-slide'); }
+  { const gg = wxStormCv.getContext('2d'), w = wxStormCv.width, hh = wxStormCv.height, im = gg.createImageData(w, hh), a = im.data;
+    if (wx.storms.length) for (let py = 0; py < hh; py++) for (let px = 0; px < w; px++) { const x = (px + .5) / w * W, y = H - (py + .5) / hh * H, v = stormAt(x, y, wx.storms), o = (py * w + px) * 4; a[o] = 38; a[o + 1] = 52; a[o + 2] = 72; a[o + 3] = 150 * smoothstep((v - 0.06) / 0.5); }
+    gg.putImageData(im, 0, 0); pushCanvas('pb-wx-storm'); }
+  // siang-malam dan suasana hujan
+  applyWxLook();
+  // status dan kelas kondisi
+  const topK = St.cls.reduce((b, v, i) => v > 0.01 ? i : b, -1), ovr = St.over ? ['Kali Barat', 'Kali Tengah', 'Kali Timur'].filter((_, i) => St.over[i]) : [];
+  const bits = [];
+  if (s.kind === 'hujan') bits.push(St.rain > 0.3 ? `Hujan ${f1(St.rain)} mm/jam` : 'Tidak hujan');
+  if (s.kind === 'rob') bits.push(`Muka air laut ${St.sea >= 0 ? '+' : ''}${f2(St.sea)} m`);
+  if (ovr.length) bits.push(`${ovr.join(', ')} meluap`);
+  bits.push(topK < 0 ? 'Belum ada genangan' : `Terparah: ${WCLASS[topK].label.toLowerCase()} (${WCLASS[topK].range})`);
+  if (St.maxD > 0.02) bits.push(`maks ${f2(St.maxD)} m`);
+  $('#tlStatus').innerHTML = bits.map((b, i) => `<span${i === bits.length - 2 || /meluap/.test(b) ? ' class="hot"' : ''}>${esc(b)}</span>`).join('');
+  $('#tlClasses').innerHTML = WCLASS.map((wc, k) => `<span class="c${St.cls[k] > 0.005 ? '' : ' zero'}"><i style="background:rgba(${wc.col.slice(0, 3).join(',')},.95)"></i>${wc.label}<b>${f1(St.cls[k])} km²</b></span>`).join('')
+    + `<span class="c tot"><b>${ringkas(St.popA)}</b> terdampak</span><span class="c tot"><b>${f0(St.cut)}</b> ruas putus</span>`;
+  $$('#tlSvg .now').forEach(n => n.setAttribute('x', (h / (s.hours - 1)) * 1000));
+  updateRowStats(); tlHydroMark(); requestDraw();
+}
+
+/* ---- latar penggeser: pita malam, hujan/air laut, luas genangan, penanda kejadian ---- */
+function tlTrackSvg(s) {
+  const N = s.hours, Wd = 1000, Hd = 46, x = t => t / (N - 1) * Wd; let g = '';
+  for (let d = 0; d * 24 < N; d++) { g += `<rect class="night" x="${x(d * 24)}" y="0" width="${x(6)}" height="${Hd}"/><rect class="night" x="${x(d * 24 + 18.5)}" y="0" width="${x(5.5)}" height="${Hd}"/>`; if (d) g += `<line class="dsep" x1="${x(d * 24)}" x2="${x(d * 24)}" y1="0" y2="${Hd}"/>`; g += `<text class="dl" x="${x(d * 24 + 12)}" y="${Hd - 3}" text-anchor="middle">${d + 1}</text>`; }
+  if (s.rainH) { const m = Math.max(...s.rainH, 1); for (let t = 0; t < N; t++) if (s.rainH[t] > 0.05) g += `<rect class="rb" x="${x(t)}" y="${0}" width="${Math.max(0.8, Wd / N)}" height="${s.rainH[t] / m * 18}"/>`; }
+  if (s.seaL) { let p = ''; const lo = Math.min(...s.seaL), hi = Math.max(...s.seaL); for (let t = 0; t < N; t++) p += `${t ? 'L' : 'M'}${x(t)},${4 + (1 - (s.seaL[t] - lo) / (hi - lo || 1)) * 16}`; g += `<path class="sea" d="${p}"/>`; }
+  { const m = Math.max(...s.stats.map(v => v.area), 0.1); let p = ''; s.stats.forEach((v, t) => { p += `${t ? 'L' : 'M'}${x(t)},${Hd - 10 - v.area / m * 22}`; }); g += `<path class="ar" d="${p}"/>`; }
+  TL.events.forEach(e => { g += `<line class="ev ev-${e.k}" x1="${x(e.t)}" x2="${x(e.t)}" y1="0" y2="${Hd - 10}"><title>${esc(clockTxt(e.t) + ': ' + e.txt)}</title></line>`; });
+  return g + `<rect class="now" x="0" y="0" width="3" height="${Hd}"/>`;
+}
+
+/* ---- grafik kedalaman terhadap waktu di Detail titik ---- */
+function tlHydroHTML(sel) {
+  const s = TL.sim; if (!s || !sel) return '';
+  const c = cellOf(sel.x, sel.y); if (c < 0) return '';
+  let ser = TL.hydroCache.get(c); if (!ser) { ser = new Float32Array(s.hours); for (let t = 0; t < s.hours; t++) ser[t] = s.q[t * NCELL + c] * DQ; TL.hydroCache.set(c, ser); }
+  const mx = Math.max(0.3, ...ser), Wd = 300, Hd = 96, pb = 16, X = t => t / (s.hours - 1) * Wd, Y = d => Hd - pb - d / mx * (Hd - pb - 6);
+  let bands = ''; WCLASS.forEach(wc => { if (wc.min < mx) bands += `<line class="lvl" x1="0" x2="${Wd}" y1="${Y(wc.min)}" y2="${Y(wc.min)}"/><text class="lvt" x="${Wd - 2}" y="${Y(wc.min) - 2}" text-anchor="end">${wc.range.split('–')[0].replace('> ', '')}</text>`; });
+  let p = `M0,${Y(0)}`; for (let t = 0; t < s.hours; t++) p += `L${X(t)},${Y(ser[t])}`; p += `L${Wd},${Y(0)}Z`;
+  const wet = Array.from(ser).findIndex(v => v >= 0.02), pk = ser.reduce((b, v, i) => v > ser[b] ? i : b, 0), dry = wet >= 0 ? Array.from(ser).findIndex((v, i) => i > pk && v < 0.02) : -1;
+  const txt = wet < 0 ? 'Titik ini tidak tergenang selama simulasi.' : `Mulai tergenang ${clockTxt(wet)}. Puncak ${f2(ser[pk])} m (${WCLASS[wclassOf(ser[pk])].label.toLowerCase()}) ${clockTxt(pk)}.${dry > 0 ? ` Kering lagi ${clockTxt(dry)}.` : ' Masih tergenang di akhir simulasi.'}`;
+  let days = ''; for (let d = 1; d * 24 < s.hours; d++) days += `<line class="dsep" x1="${X(d * 24)}" x2="${X(d * 24)}" y1="0" y2="${Hd - pb}"/><text x="${X(d * 24 - 12)}" y="${Hd - 4}" text-anchor="middle">${d}</text>`;
+  return `<div class="hydro"><div class="lvl-head"><span>Kedalaman air · ${esc(s.label)}</span><b id="hydroNow"></b></div><svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Kedalaman air terhadap waktu">${bands}${days}<path class="hy" d="${p}"/><rect id="hydroMark" class="now" x="0" y="0" width="2" height="${Hd - pb}"/></svg><p class="cap">${esc(txt)}</p></div>`;
+}
+function tlHydroMark() {
+  const s = TL.sim, m = $('#hydroMark'); if (!s || !m || !state.sel) return;
+  m.setAttribute('x', TL.t / (s.hours - 1) * 300); const d = tlDepth(cellOf(state.sel.x, state.sel.y)), k = wclassOf(d);
+  $('#hydroNow').textContent = `${clockTxt(TL.t)}: ${d < 0.02 ? 'kering' : f2(d) + ' m · ' + WCLASS[k].label.toLowerCase()}`;
+}
+
+/* ---- jawaban: narasi menurut waktu ---- */
+function tlStory(sim) {
+  const ev = TL.events, at = k => ev.find(e => e.k === k), steps = ev.map(e => `<button type="button" class="item" data-t="${e.t}"><span class="n ev-${e.k}"></span><span><span class="t">${esc(clockTxt(e.t))} · ${esc(e.txt)}</span><br><span class="m">${esc(e.sub)}</span></span></button>`).join('');
+  const box = el('div', 'tl-story list', steps || '<p class="note">Tidak ada genangan selama simulasi.</p>');
+  box.addEventListener('click', e => { const b = e.target.closest('.item'); if (!b) return; tlPlay(false); tlSeek(+b.dataset.t); });
+  const first = at('genangan'), low = at('rendah'), mid = at('sedang'), hi = at('tinggi'), pk = at('puncak');
+  const quiet = first ? Math.floor(first.t / 24) : null;
+  const parts = [];
+  if (first) parts.push(`${quiet >= 1 ? `Selama ${quiet} hari pertama belum ada genangan berarti. ` : ''}Genangan pertama muncul ${clockTxt(first.t)} (${dayPart(first.t)})`);
+  if (low) parts.push(`banjir rendah ${clockTxt(low.t)}`);
+  if (mid) parts.push(`banjir sedang ${clockTxt(mid.t)}`);
+  if (hi) parts.push(`banjir tinggi ${clockTxt(hi.t)}`);
+  let txt = parts.length ? parts.join(', ') + '.' : 'Tidak ada genangan selama simulasi.';
+  if (pk) { const S = sim.stats[pk.t]; txt += ` Puncaknya ${clockTxt(pk.t)} (${dayPart(pk.t)}): ${f1(S.area)} km² tergenang, terdalam ${f1(S.maxD)} m.`; }
+  return { box, txt };
+}
+function tlChartHTML(sim) {
+  const N = sim.hours, Wd = 300, Hd = 120, pb = 16, X = t => t / (N - 1) * Wd, mA = Math.max(...sim.stats.map(s => s.area), 0.1);
+  let g = `<svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Perkembangan genangan per jam">`;
+  for (let d = 0; d * 24 < N; d++) g += `<rect class="night" x="${X(d * 24)}" y="0" width="${X(6)}" height="${Hd - pb}"/><rect class="night" x="${X(d * 24 + 18.5)}" y="0" width="${X(5.5)}" height="${Hd - pb}"/><text x="${X(d * 24 + 12)}" y="${Hd - 4}" text-anchor="middle">${d + 1}</text>`;
+  if (sim.rainH) { const m = Math.max(...sim.rainH, 1); for (let t = 0; t < N; t++) if (sim.rainH[t] > 0.05) g += `<rect class="bar rain" x="${X(t)}" y="0" width="${Math.max(0.6, Wd / N)}" height="${sim.rainH[t] / m * 30}"/>`; }
+  // luas per kelas, ditumpuk
+  for (let k = WCLASS.length - 1; k >= 0; k--) { let p = `M0,${Hd - pb}`; sim.stats.forEach((s, t) => { const v = s.cls.slice(k).reduce((a, b) => a + b, 0); p += `L${X(t)},${Hd - pb - v / mA * (Hd - pb - 34)}`; }); p += `L${Wd},${Hd - pb}Z`; g += `<path d="${p}" fill="rgba(${WCLASS[k].col.slice(0, 3).join(',')},.85)"/>`; }
+  return g + `</svg><p class="cap wx-key">${sim.rainH ? '<span class="k-bar"></span>Hujan per jam ' : ''}Luas per kelas air (maks ${f1(mA)} km²) · angka bawah = hari · pita gelap = malam</p>`;
+}
+
+/* ---- skenario hujan: dipanggil dari chat ---- */
+async function runRainSim(text) {
+  const t = text.toLowerCase(), m = t.match(/(\d+)\s*hari/), days = clamp(m ? +m[1] : 10, 2, 14), area = stormArea(t);
+  const t0 = performance.now(), sim = simulateRainHourly(days, area), ms = performance.now() - t0;
+  state.proposals = []; state.cands = []; state.layers.genangan = false; state.layers.dampak = false;
+  const xs = area.cells.map(c => c.x), ys = area.cells.map(c => c.y);
+  flyTo(fit([Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 4.5], 0.9), 1100);
+  tlLoad(sim, 0); await setWx(true); tlRender(true); tlPlay(true);
+  const S = sim.stats, pki = S.reduce((b, s, i) => s.area > S[b].area ? i : b, 0), P = S[pki];
+  const maxSlide = S.reduce((b, s) => s.slideHi > b.slideHi ? s : b, S[0]), last = S[S.length - 1];
+  const story = tlStory(sim), totalRain = sim.dayR.reduce((a, b) => a + b, 0);
+  const lead = `Hujan petir ${days} hari di ${area.label} (total ${f0(totalRain)} mm di pusat badai) tidak langsung menimbulkan banjir: hujan turun terutama sore dan malam, tanah menyerap dulu, lalu makin jenuh. ${story.txt}`;
+  const extra = el('div', 'wx-res', `<div class="chart">${tlChartHTML(sim)}</div><p class="cap">Klik kejadian untuk melompat ke waktunya. Pemutar waktu di bawah peta bisa dipercepat x1 sampai x10000.</p>`);
+  extra.appendChild(story.box);
+  addBot({
+    tools: [[`simulasi_hujan_per_jam(hari=${days}, wilayah=${area.label})`, `${f0(ms)} ms`], ['neraca_air + penelusuran_debit + longsor', `${f0(sim.hours)} jam`]],
+    lead, say: lead + ' Simulasi sederhana pada data sintetis, bukan prakiraan.',
+    tiles: [
+      { k: 'Total hujan', v: `${f0(totalRain)} <small>mm</small>`, s: `${days} hari, maks ${f0(sim.peakH)} mm/jam` },
+      { k: 'Genangan puncak', v: `${f1(P.area)} <small>km²</small>`, s: clockTxt(pki), cls: 'crit' },
+      { k: 'Penduduk terdampak', v: ringkas(P.popA), s: `${ringkas(P.popS)} di air > 50 cm` },
+      { k: 'Jalan putus', v: `${f0(P.cut)} <small>ruas</small>`, s: `${f1(P.km)} km saat puncak` },
+      { k: 'Rawan longsor tinggi', v: `${f1(maxSlide.slideHi)} <small>km²</small>`, s: `${f0(last.cutSlide)} ruas masih tertutup di akhir` },
+      { k: 'Fasilitas tergenang', v: f0(P.facWet[0] + P.facWet[1] + P.facWet[2]), s: `${P.facWet[0]} RS, ${P.facWet[1]} puskesmas, ${P.facWet[2]} sekolah` }
+    ],
+    extra,
+    note: 'Simulasi sederhana per jam pada dunia sintetis: hujan dibagi menurut pola harian (puncak sore dan malam), limpasan menurut zonasi dan kejenuhan tanah, debit ditelusuri dari hulu ke hilir 0,4 jam per km, genangan surut sekitar 5% per jam saat hujan reda. Bukan prakiraan BMKG atau model hidrodinamika.',
+    prov: {
+      layers: ['dem_sintetis (sel 100 m)', 'zonasi_sintetis → koefisien limpasan dan drainase', 'sungai_sintetis (3 DAS, segmen 1 km)', 'jalan_sintetis', 'fasilitas_sintetis', 'penduduk_grid_sintetis'],
+      assum: [`Hujan harian di pusat badai: ${sim.dayR.map(f0).join(', ')} mm, dibagi per jam dengan puncak sekitar pukul 15.30 dan 20.30.`, 'Kelas air: genangan 2–10 cm, banjir rendah 10–30 cm, sedang 30–70 cm, tinggi 70–150 cm, sangat tinggi lebih dari 150 cm.', 'Kapasitas alur dirancang untuk debit puncak hujan 45 mm/hari; luapan menggenangi sel dalam 1,3 km dari sungai yang lebih rendah dari muka luapan, naik 35% dan surut 8% dari selisihnya per jam.', 'Jalan putus bila air lebih dari 30 cm atau lereng rawan longsor tinggi.']
+    }
+  });
+}
+
 /* ---- perute pertanyaan ---- */
 function parseLevel(t) { const m = t.match(/(\d+(?:[.,]\d+)?)\s*(?:m\b|meter)/); return m ? parseFloat(m[1].replace(',', '.')) : null; }
 async function respond(text) {
@@ -1334,6 +1908,7 @@ async function respond(text) {
     addBot({ lead: 'Unggah satu pintu menerima shapefile beserta atribut dan dokumen pendukung. Saya periksa kelengkapan berkas, sistem koordinat, tipe geometri, dan nama kolom, lalu menampilkan hasil konversi ke JSON dan skema PostGIS. Jendela unggah sudah saya buka.', autoSpeak: false });
     openUpload(); return;
   }
+  if (/(hujan|petir|badai|cuaca|curah)/.test(t)) { await runRainSim(text); return; }
   if (/streets ?gl/.test(t)) { run3D(); return; }
   if (/(\b3d\b|3 dimensi|tiga dimensi)/.test(t)) { runMap3D(); return; }
   if (/(banjir|genang|rob |mitigasi|muka air|simulasi)/.test(t)) { const lv = parseLevel(t); await runFlood(lv != null ? lv : state.level); return; }
@@ -1345,7 +1920,7 @@ async function respond(text) {
     simple('Untuk menilai satu titik, klik lokasinya di peta. Begitu Anda klik, saya langsung menghitung skor mall untuk titik itu. Atau tanyakan "di mana lokasi terbaik untuk mall baru" agar saya memindai seluruh wilayah.');
     return;
   }
-  simple('Saya belum mengenali pertanyaan itu. Di prototipe ini saya paham empat topik: simulasi banjir (misalnya "simulasi banjir pada +2 m"), usulan jalan baru, kesesuaian lokasi mall, dan tampilan bangunan 3D. Anda juga bisa membuka "Unggah data".');
+  simple('Saya belum mengenali pertanyaan itu. Di prototipe ini saya paham lima topik: simulasi banjir (misalnya "simulasi banjir pada +2 m"), simulasi hujan petir (misalnya "hujan petir 10 hari di kota timur"), usulan jalan baru, kesesuaian lokasi mall, dan tampilan bangunan 3D. Anda juga bisa membuka "Unggah data".');
 }
 async function ask(text) {
   text = (text || '').trim(); if (!text || state.busy) return;
@@ -1354,7 +1929,7 @@ async function ask(text) {
   state.busy = false; renderChips();
 }
 function renderChips() {
-  const items = [['Simulasi banjir pada +1,5 m', 'Simulasi banjir pada +1,5 m'], ['Di mana sebaiknya membuka jalan baru?', 'Di mana sebaiknya membuka jalan baru?'], ['Di mana lokasi terbaik untuk mall baru?', 'Di mana lokasi terbaik untuk mall baru?'], [state.point ? 'Nilai titik terpilih untuk mall' : 'Apakah titik ini cocok untuk mall baru?', 'Apakah titik ini cocok untuk mall baru?'], ['Tampilkan bangunan 3D', 'Tampilkan bangunan 3D di wilayah ini']];
+  const items = [['Simulasi banjir pada +1,5 m', 'Simulasi banjir pada +1,5 m'], ['Di mana sebaiknya membuka jalan baru?', 'Di mana sebaiknya membuka jalan baru?'], ['Di mana lokasi terbaik untuk mall baru?', 'Di mana lokasi terbaik untuk mall baru?'], [state.point ? 'Nilai titik terpilih untuk mall' : 'Apakah titik ini cocok untuk mall baru?', 'Apakah titik ini cocok untuk mall baru?'], ['Tampilkan bangunan 3D', 'Tampilkan bangunan 3D di wilayah ini'], ['Simulasi hujan petir 10 hari', 'Simulasi hujan petir 10 hari berturut-turut di perbukitan tengah']];
   const box = $('#chips'); box.innerHTML = '';
   items.forEach(([label, q], i) => { const b = el('button', 'chip' + (i === 3 && state.point ? ' hot' : '')); b.type = 'button'; b.textContent = label; b.onclick = () => ask(q); box.appendChild(b); });
 }
@@ -1476,6 +2051,16 @@ function buildSample() {
 }
 $('#sampleBtn').onclick = () => handleFiles(buildSample());
 
+/* ---- panel cuaca ---- */
+$('#wxOn').addEventListener('change', e => setWx(e.target.checked));
+$('#tlPlay').onclick = () => tlPlay(!TL.playing);
+$('#tlClose').onclick = tlClose;
+$('#tlRange').addEventListener('input', e => { tlPlay(false); tlSeek(+e.target.value); });
+$$('#tlSpeed button').forEach(b => { b.onclick = () => { TL.speed = +b.dataset.s; $$('#tlSpeed button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); TL.lastReal = performance.now(); if (TL.sim) tlRender(false); }; });
+document.addEventListener('keydown', e => { if (!TL.sim || e.target.closest('input, textarea, [contenteditable]')) return; if (e.code === 'Space') { e.preventDefault(); tlPlay(!TL.playing); } });
+$('#wxRun').onclick = () => ask('Simulasi hujan petir 10 hari berturut-turut di perbukitan tengah');
+[['wxRain', 'rain'], ['wxCloud', 'clouds'], ['wxBolt', 'bolts']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => { wx[k] = e.target.checked; map.triggerRepaint(); }));
+
 /* ================= 9. mulai ================= */
 $('#pTotal').textContent = f0(E);
 document.body.classList.toggle('base-light', !state.dark);
@@ -1488,6 +2073,6 @@ addBot({
   note: `Seluruh data analisis di sini sintetis (${f0(E)} ruas jalan, ${FAC.length} fasilitas, ${ringkas(totalPop)} penduduk buatan) dan tidak selaras dengan jalan atau garis pantai OpenStreetMap. Prototipe ini memperlihatkan alurnya, bukan hasil analisis untuk wilayah nyata.`,
   autoSpeak: false, quiet: true
 });
-window.PetaBerbicara = { map, setLayer, selectPoint, floodLevelGrid, floodFor, buildTerrain, floodCanvas, state, view, stats, E, NN, totalPop, landArea, floodStats, computeAccess, evalSite, ask, flyTo, draw, handleFiles, buildSample };
+window.PetaBerbicara = { map, wx, TL, setWx, simulateRainHourly, simulateRob, tlLoad, tlSeek, tlPlay, setLayer, selectPoint, floodLevelGrid, floodFor, buildTerrain, floodCanvas, state, view, stats, E, NN, totalPop, landArea, floodStats, computeAccess, evalSite, ask, flyTo, draw, handleFiles, buildSample };
 requestDraw();
 })();

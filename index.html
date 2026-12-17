@@ -29,6 +29,7 @@
     </div>
   </header>
   <div class="synth" id="synth">Data analisis sintetis. Bukan data Pemkot.</div>
+  <div class="wx-flash" id="wxFlash" aria-hidden="true"></div>
   <div class="pick" id="pickBanner" hidden>Klik peta untuk memilih titik yang akan dinilai</div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -62,6 +63,17 @@
         <div class="flood-head"><span>Tinggi muka air</span><output id="levelOut">+1,5 m</output></div>
         <input type="range" id="level" min="0.5" max="3.5" step="0.1" value="1.5" aria-label="Tinggi muka air">
         <button type="button" class="btn small" id="calcImpact">Hitung dampak</button>
+      </div>
+
+      <div class="flood wx" id="wxCard">
+        <div class="flood-head"><span>Cuaca</span><output id="wxOut">Cerah</output></div>
+        <label class="check"><input type="checkbox" id="wxOn"> Efek hujan, awan, dan petir</label>
+        <div class="wx-ctrl">
+          <label><input type="checkbox" id="wxRain" checked> Hujan</label>
+          <label><input type="checkbox" id="wxCloud" checked> Awan</label>
+          <label><input type="checkbox" id="wxBolt" checked> Petir</label>
+        </div>
+        <button type="button" class="btn small" id="wxRun">Simulasi hujan petir 10 hari</button>
       </div>
 
       <details class="legend-box" open><summary>Legenda</summary><div id="legend" class="legend"></div></details>
@@ -104,6 +116,22 @@
     <div class="hud-line dim" id="status">Geser peta, gulir untuk zoom, klik untuk memilih titik.</div>
     <div class="scale" id="scale"><span id="scaleBar"></span><b id="scaleTxt"></b></div>
   </div>
+
+  <!-- pemutar waktu simulasi -->
+  <section class="tl" id="tl" hidden aria-label="Pemutar waktu simulasi">
+    <div class="tl-top">
+      <button type="button" class="tl-play" id="tlPlay" aria-label="Putar"><svg viewBox="0 0 12 12"><path d="M3 1.8l7 4.2-7 4.2z" fill="currentColor"/></svg></button>
+      <div class="tl-clock"><b id="tlClock">Hari 1 · 00.00</b><small><span id="tlPhase">dini hari</span> · <span id="tlTitle"></span></small></div>
+      <div class="tl-speed" id="tlSpeed" role="group" aria-label="Percepatan waktu">
+        <button type="button" data-s="1" aria-pressed="false">x1</button><button type="button" data-s="10" aria-pressed="false">x10</button><button type="button" data-s="100" aria-pressed="false">x100</button><button type="button" data-s="1000" aria-pressed="false">x1000</button><button type="button" data-s="10000" aria-pressed="true">x10000</button>
+      </div>
+      <small class="tl-eta" id="tlEta"></small>
+      <button type="button" class="x" id="tlClose" aria-label="Tutup simulasi waktu">&times;</button>
+    </div>
+    <div class="tl-track"><svg id="tlSvg" viewBox="0 0 1000 46" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" id="tlRange" min="0" max="100" step="0.25" value="0" aria-label="Waktu simulasi"></div>
+    <div class="tl-status" id="tlStatus"></div>
+    <div class="tl-classes" id="tlClasses"></div>
+  </section>
 
   <!-- bar tanya di bawah -->
   <div class="dock" id="dock">

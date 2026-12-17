@@ -18,3 +18,20 @@ Tampilan 3D (Streets GL, https://github.com/strandedkitty/streets-gl):
 - Kamera 3D mengikuti peta (centang "Ikuti peta"), titik terpilih, kandidat mall ("Lihat bangunan sekitar di 3D"),
   dan usulan ruas jalan. Butuh peramban dengan WebGL2 dan internet (memuat streets.gl dalam iframe).
 - Bangunan 3D dari OSM asli; lapisan analisis sintetis belum ditumpuk di 3D.
+
+Cuaca dan simulasi hujan petir:
+- Ketik "simulasi hujan petir 10 hari di perbukitan tengah" (bisa juga barat/timur, kota, pesisir, dan jumlah hari 3 sampai 14),
+  atau klik "Simulasi hujan petir 10 hari" di panel Cuaca (kanan).
+- Efek visual (three.js, dimuat saat dibutuhkan): butiran hujan, awan hujan, petir + kilat + guruh (bila Suara nyala),
+  langit mendung, cahaya redup, genangan berkilau. Centang "Efek hujan, awan, dan petir" untuk menyalakan tanpa simulasi.
+- Panel Cuaca: sakelar Hujan/Awan/Petir.
+- Lapisan "Cuaca (simulasi)": air pada waktu simulasi, jalan putus, rawan longsor.
+
+Simulasi berbasis waktu (per jam):
+- "Simulasi banjir pada +1,5 m" -> banjir rob 7 hari: Hari 1-3 pasang biasa, gelombang badai mulai Hari 4,
+  pasang tertinggi Hari 5 pukul 21.00, lalu surut. "Simulasi hujan petir 10 hari" -> 10 hari + 3 hari pasca hujan.
+- Pemutar waktu di bawah peta: putar/jeda (Spasi), geser waktu, percepatan x1 x10 x100 x1000 x10000.
+  Pita gelap = malam; peta ikut gelap saat malam. Garis kuning = kejadian penting (klik juga di jawaban chat).
+- Kelas air: genangan 2-10 cm, banjir rendah 10-30, sedang 30-70, tinggi 70-150, sangat tinggi > 150 cm.
+  Arahkan kursor ke air untuk kedalaman; klik titik untuk grafik kedalaman terhadap waktu di "Detail titik".
+- Model sederhana pada data sintetis, bukan prakiraan BMKG atau model hidrologi resmi.
