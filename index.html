@@ -65,6 +65,18 @@
         <button type="button" class="btn small" id="calcImpact">Hitung dampak</button>
       </div>
 
+      <div class="flood gb" id="gbCard" hidden>
+        <div class="flood-head"><span>Rencana mall Gombel</span><button type="button" class="x" id="gbClose" aria-label="Tutup rencana mall Gombel">&times;</button></div>
+        <label class="check"><input type="checkbox" data-l="relief" checked> Relief 3D (SRTM)</label>
+        <label class="check"><input type="checkbox" data-l="slope" checked> Kelas kemiringan lereng</label>
+        <label class="check"><input type="checkbox" data-l="vib" checked> Zona getaran paku bumi</label>
+        <label class="check"><input type="checkbox" data-l="flow" checked> Aliran limpasan</label>
+        <label class="check"><input type="checkbox" data-l="mall" checked> Massa mall (asumsi)</label>
+        <label class="gb-sel">Metode pondasi
+          <select id="gbMethod"><option value="impact">Tiang pancang (palu)</option><option value="vibro">Tiang getar (vibratory)</option><option value="bored">Bored pile / press-in</option></select>
+        </label>
+      </div>
+
       <div class="flood wx" id="wxCard">
         <div class="flood-head"><span>Cuaca</span><output id="wxOut">Cerah</output></div>
         <label class="check"><input type="checkbox" id="wxOn"> Efek hujan, awan, dan petir</label>

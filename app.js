@@ -592,9 +592,16 @@ function installOverlays() {
   [['pb-wx-storm', wxStormCv], ['pb-wx-water', wxWaterCv], ['pb-wx-shine', wxShineCv], ['pb-wx-slide', wxSlideCv]].forEach(([id, cv]) => { if (!map.getSource(id)) map.addSource(id, { type: 'canvas', canvas: cv, coordinates: REGION, animate: false }); });
   gj('pb-wx-cut', fc([])); gj('pb-wx-dim', fc([{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[lngLatOf(-60, -60), lngLatOf(W + 60, -60), lngLatOf(W + 60, H + 60), lngLatOf(-60, H + 60), lngLatOf(-60, -60)]] } }]));   // seluas batas geser peta
   wx.shinePlaying = false;
+  // rencana Gombel: relief SRTM nyata, kelas lereng, aliran limpasan, zona getaran, bangunan terdampak, massa mall
+  const dem = { type: 'raster-dem', tiles: [DEM_URL], tileSize: 256, encoding: 'terrarium', maxzoom: 14, attribution: 'Elevasi: SRTM via AWS Terrain Tiles' };
+  if (!map.getSource('pb-dem')) map.addSource('pb-dem', dem);
+  if (!map.getSource('pb-dem-hs')) map.addSource('pb-dem-hs', Object.assign({}, dem));
+  if (!map.getSource('pb-gb-slope')) map.addSource('pb-gb-slope', { type: 'canvas', canvas: gbSlopeCv, coordinates: gb.info ? gb.info.slopeCorners : REGION, animate: false });
+  ['pb-gb-flow', 'pb-gb-ring', 'pb-gb-pulse', 'pb-gb-bld', 'pb-gb-mall'].forEach(id => gj(id, fc([])));
   hitSigMap = ''; propSig = ''; floodKey = null;
   // urutan dari bawah: terrain, zonasi, kepadatan, genangan, sungai, jalan, ruas terdampak, batas, usulan, bangunan 3D, label
   add({ id: 'pb-wx-dim', type: 'fill', source: 'pb-wx-dim', paint: { 'fill-color': '#1b2631', 'fill-opacity': 0 } }, firstSym);
+  add({ id: 'pb-hillshade', type: 'hillshade', source: 'pb-dem-hs', paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#3d2f1e', 'hillshade-highlight-color': '#fffaf0' } }, firstSym);
   add({ id: 'pb-terr', type: 'raster', source: 'pb-terr', paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSym);
   add({ id: 'pb-zone', type: 'fill', source: 'pb-zone', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0 } }, firstSym);
   add({ id: 'pb-zone-line', type: 'line', source: 'pb-zone', paint: { 'line-color': 'rgba(255,255,255,.35)', 'line-width': 1, 'line-opacity': 0 } }, firstSym);
@@ -612,6 +619,11 @@ function installOverlays() {
   const hw = add0 => ['interpolate', ['exponential', 2], ['zoom'], 10, 1.9 + add0, 18, Math.max(1.9, 0.015 * zOfZoom(18)) + add0];
   add({ id: 'pb-hit-glow', type: 'line', source: 'pb-hit', layout: { 'line-cap': 'round' }, paint: { 'line-color': C.hit, 'line-width': hw(7), 'line-opacity': 0, 'line-blur': 3 } }, firstSym);
   add({ id: 'pb-hit', type: 'line', source: 'pb-hit', layout: { 'line-cap': 'round' }, paint: { 'line-color': C.hit, 'line-width': hw(0), 'line-opacity': 0 } }, firstSym);
+  add({ id: 'pb-gb-slope', type: 'raster', source: 'pb-gb-slope', paint: { 'raster-opacity': 0.6, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, firstSym);
+  add({ id: 'pb-gb-flow', type: 'line', source: 'pb-gb-flow', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1f7ae0', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 17, 6], 'line-dasharray': [2, 1] } }, firstSym);
+  add({ id: 'pb-gb-ring', type: 'line', source: 'pb-gb-ring', paint: { 'line-color': ['get', 'col'], 'line-width': 2.4, 'line-dasharray': [3, 2] } }, firstSym);
+  add({ id: 'pb-gb-pulse', type: 'line', source: 'pb-gb-pulse', paint: { 'line-color': '#f46036', 'line-width': 3.5, 'line-opacity': ['get', 'o'], 'line-blur': 1.5 } }, firstSym);
+  add({ id: 'pb-gb-mall-line', type: 'line', source: 'pb-gb-mall', paint: { 'line-color': '#6e5be8', 'line-width': 2.5 } }, firstSym);
   add({ id: 'pb-wx-cut', type: 'line', source: 'pb-wx-cut', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#b3122e', 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 10, 0.7, 13, 1.6, 18, 8], 'line-opacity': 0, 'line-dasharray': [1.2, 0.9] } }, firstSym);
   add({ id: 'pb-region', type: 'line', source: 'pb-region', layout: { visibility: 'visible' }, paint: { 'line-color': 'rgba(53,214,192,.5)', 'line-width': 1.2, 'line-dasharray': [5, 5] } }, firstSym);
   const pw = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 16, b];
@@ -635,6 +647,12 @@ function installOverlays() {
         'fill-extrusion-opacity': 0.94, 'fill-extrusion-vertical-gradient': true
       }
     }, firstSym);
+  }
+  add({ id: 'pb-gb-bld', type: 'fill-extrusion', source: 'pb-gb-bld', paint: { 'fill-extrusion-color': ['get', 'col'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95, 'fill-extrusion-vertical-gradient': true } }, firstSym);
+  add({ id: 'pb-gb-mall', type: 'fill-extrusion', source: 'pb-gb-mall', paint: { 'fill-extrusion-color': '#9b8cff', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.78 } }, firstSym);
+  if (hasGlyphs) {
+    add({ id: 'pb-gb-ring-lbl', type: 'symbol', source: 'pb-gb-ring', layout: { 'symbol-placement': 'line', 'text-field': ['get', 'lbl'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'symbol-spacing': 420 }, paint: { 'text-color': ['get', 'col'], 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
+    add({ id: 'pb-gb-flow-lbl', type: 'symbol', source: 'pb-gb-flow', layout: { 'symbol-placement': 'line', 'text-field': 'aliran limpasan dari tapak ›', 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'symbol-spacing': 360 }, paint: { 'text-color': '#1f5fbf', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
   }
   // label panjang usulan di sepanjang garis (di atas label peta dasar)
   if (hasGlyphs) add({ id: 'pb-prop-lbl', type: 'symbol', source: 'pb-prop', filter: ['has', 'lbl'], layout: { visibility: 'visible', 'text-field': ['get', 'lbl'], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-anchor': 'top', 'text-offset': [0, 1.7], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': PROP, 'text-halo-width': 2.2 } });
@@ -776,7 +794,7 @@ $('#viewBtn').onclick = () => {
 
 /* ---- gaya peta: pasang lapisan tiap kali gaya dimuat; cadangan sintetis bila OpenFreeMap tidak terjangkau ---- */
 let tileOk = 0, tileBad = 0;
-map.on('style.load', () => { overlaysReady = false; installOverlays(); applyBase(); syncMap(); applyWxLook(); if (TL.sim) tlRender(true); });
+map.on('style.load', () => { overlaysReady = false; installOverlays(); applyBase(); syncMap(); applyWxLook(); if (TL.sim) tlRender(true); if (gb.active) { gbSync(); gbDrawStatic(); } });
 map.on('sourcedata', e => { if (e.sourceId === 'openmaptiles' && e.tile) tileOk++; });
 function fallbackSynth(msg) {
   if (state.base === 'sintetis' || state.baseUserSet) return;
@@ -1256,6 +1274,12 @@ function renderLegend() {
   if (Ls.mall) rows.push(`<div class="lg-row"><span class="sw pt sq" style="background:#6e5be8">M</span>Mall eksisting</div>`);
   if (TL.sim && Ls.hujan) rows.push(`<div class="lg-title">Kondisi air (simulasi waktu)</div>` + (TL.sim.kind === 'hujan' ? `<div class="lg-row"><span class="sw" style="background:rgba(38,52,72,.55)"></span>Bayangan awan: hujan turun, tanah basah</div>` : '') + WCLASS.map(wc => `<div class="lg-row wcl"><span class="sw" style="background:rgba(${wc.col.slice(0, 3).join(',')},.95)"></span><span><b>${wc.label}</b> ${wc.range}<small>${wc.note}</small></span></div>`).join('') + `<div class="lg-row">${ln('#b3122e', 3)}Jalan putus (air > 30 cm atau longsor)</div>`);
   if (TL.sim && TL.sim.kind === 'hujan' && Ls.longsor) rows.push(`<div class="lg-row"><span class="sw" style="background:#c4541c"></span>Rawan longsor tinggi</div><div class="lg-row"><span class="sw" style="background:rgba(232,150,60,.55)"></span>Rawan longsor sedang</div>`);
+  if (gb.active) {
+    if (gb.layers.vib) rows.push(`<div class="lg-title">Getaran paku bumi (${esc(PILE[gb.method].label)})</div>` + VIB.map(v => `<div class="lg-row"><span class="sw" style="background:${v.col}"></span>${v.label}, ≥ ${f1(v.mm)} mm/s</div>`).join(''));
+    if (gb.layers.slope) rows.push(`<div class="lg-title">Kemiringan lereng (SRTM 30 m)</div>` + [['#f4a259', '15–25% agak curam'], ['#e4572e', '25–40% curam'], ['#8e1b3a', '> 40% sangat curam']].map(([c, t]) => `<div class="lg-row"><span class="sw" style="background:${c}"></span>${t}</div>`).join(''));
+    if (gb.layers.flow) rows.push(`<div class="lg-row">${ln('#1f7ae0', 4)}Aliran limpasan dari tapak</div>`);
+    if (gb.layers.mall) rows.push(`<div class="lg-row"><span class="sw" style="background:#9b8cff"></span>Massa mall (asumsi)</div>`);
+  }
   if (state.proposals.length) rows.push(`<div class="lg-row">${ln(PROP, 5, PROP)}Usulan ruas baru</div>`);
   if (is3D && state.base !== 'sintetis') rows.push(`<div class="lg-title">Bangunan 3D (tinggi dari OSM)</div>` + BLDG.map(b => `<div class="lg-row"><span class="sw" style="background:${state.dark ? b.dark : b.light}"></span>${b.label}</div>`).join('') + `<div class="lg-note">Arahkan kursor ke bangunan untuk melihat tinggi. Bangunan tanpa data tinggi di OSM digambar rendah.</div>`);
   $('#legend').innerHTML = rows.join('');
@@ -1898,6 +1922,232 @@ async function runRainSim(text) {
   });
 }
 
+/* ---- alat 6: rencana mall di Tanjakan Gombel ----
+   Memakai data nyata: relief SRTM 30 m (tile Terrarium AWS, tanpa API key) dan bangunan OpenStreetMap.
+   Getaran paku bumi: PPV = PPVref × (7,62 m / jarak)^n (FTA 2018 / Caltrans 2020), jarak diukur ke tepi tapak.
+   Kondisi geologi dan sosial berasal dari informasi yang diberikan pengguna; jalur sesar tidak digambar karena tidak ada petanya. */
+const GB_SITE = { lon: 110.41902, lat: -7.04126 };
+const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const PILE = {   // PPV acuan pada 7,62 m (25 ft), FTA Transit Noise and Vibration Impact Assessment 2018, tabel 7-4 (rentang atas)
+  impact: { label: 'Tiang pancang (palu diesel/hidrolik)', ref: 38.6, rate: 'sekitar 30 sampai 50 pukulan per menit' },
+  vibro: { label: 'Tiang getar (vibratory/sonic)', ref: 18.6, rate: 'getaran kontinu selama pemancangan' },
+  bored: { label: 'Bored pile atau press-in (hidrolik)', ref: 2.3, rate: 'pengeboran, tanpa tumbukan' }
+};
+const VIB = [   // ambang PPV (mm/s): kerusakan bangunan (FTA tabel 7-5) dan respons manusia (Caltrans, sumber berulang)
+  { mm: 5.1, key: 'retak', label: 'Risiko retak rumah bata/non-teknis', col: '#d7263d' },
+  { mm: 2.5, key: 'kuat', label: 'Sangat terasa, mengganggu', col: '#f46036' },
+  { mm: 1.0, key: 'jelas', label: 'Terasa jelas', col: '#f7b32b' },
+  { mm: 0.25, key: 'samar', label: 'Hampir tidak terasa', col: '#9cc5a1' }
+];
+const gb = { active: false, method: 'impact', n: 1.1, layers: { relief: true, slope: true, vib: true, flow: true, mall: true }, dem: null, info: null, bld: [], pulse: 0 };
+const GB_MALL = { L: 140, Wd: 95, floors: 6, h: 32 };   // asumsi tapak dan massa bangunan
+const gbLocal = (lon, lat) => [(lon - GB_SITE.lon) * 111320 * Math.cos(GB_SITE.lat * Math.PI / 180), (lat - GB_SITE.lat) * 110574];
+const gbLngLat = (mx, my) => [GB_SITE.lon + mx / (111320 * Math.cos(GB_SITE.lat * Math.PI / 180)), GB_SITE.lat + my / 110574];
+
+// unduh tile DEM z14 di sekitar tapak dan dekode ke grid elevasi (meter)
+async function gbLoadDem() {
+  if (gb.dem) return gb.dem;
+  const z = 14, n = 2 ** z, fx = (GB_SITE.lon + 180) / 360 * n, lr = GB_SITE.lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  const tx0 = Math.floor(fx) - 1, ty0 = Math.floor(fy) - 1, N = 3, S = 256 * N, cv = mkCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true });
+  await Promise.all([...Array(N * N)].map((_, i) => new Promise((res, rej) => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { g.drawImage(im, (i % N) * 256, Math.floor(i / N) * 256); res(); }; im.onerror = rej;
+    im.src = DEM_URL.replace('{z}', z).replace('{x}', tx0 + (i % N)).replace('{y}', ty0 + Math.floor(i / N));
+  })));
+  const px = g.getImageData(0, 0, S, S).data, el = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) el[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+  const lonOf = X => (tx0 * 256 + X) / (256 * n) * 360 - 180, latOf = Y => { const m = Math.PI * (1 - 2 * (ty0 * 256 + Y) / (256 * n)); return Math.atan(Math.sinh(m)) * 180 / Math.PI; };
+  const res = 40075016.686 * Math.cos(lr) / (256 * n);
+  return (gb.dem = { S, el, lonOf, latOf, res, sx: (fx - tx0) * 256, sy: (fy - ty0) * 256 });
+}
+const demAt = (D, X, Y) => D.el[clamp(Math.round(Y), 0, D.S - 1) * D.S + clamp(Math.round(X), 0, D.S - 1)];
+const demSlope = (D, X, Y, k = 3) => { const dx = (demAt(D, X + k, Y) - demAt(D, X - k, Y)) / (2 * k * D.res), dy = (demAt(D, X, Y + k) - demAt(D, X, Y - k)) / (2 * k * D.res); return { pct: Math.hypot(dx, dy) * 100, gx: dx, gy: -dy }; };
+
+function gbAnalyzeTerrain() {
+  const D = gb.dem, sx = D.sx, sy = D.sy, R = Math.round(1500 / D.res), site = demSlope(D, sx, sy, 4);
+  // arah tapak: sisi panjang sejajar kontur (tegak lurus arah turun)
+  const down = Math.hypot(site.gx, site.gy) > 1e-4 ? [-site.gx, -site.gy].map(v => v / Math.hypot(site.gx, site.gy)) : [0, 1];
+  const u = [-down[1], down[0]];
+  // kelas kemiringan dalam radius 1,5 km
+  const w = 2 * R + 1, cv = mkCanvas(w, w), g = cv.getContext('2d'), im = g.createImageData(w, w), a = im.data, hist = [0, 0, 0, 0, 0];
+  const SC = [[8, null], [15, null], [25, [244, 162, 89, 110]], [40, [228, 87, 46, 150]], [1e9, [142, 27, 58, 185]]];   // hanya agak curam ke atas agar bangunan tetap terbaca
+  let elMin = 1e9, elMax = -1e9;
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const X = sx - R + x, Y = sy - R + y, p = demSlope(D, X, Y).pct, k = SC.findIndex(s => p < s[0]), o = (y * w + x) * 4, e = demAt(D, X, Y);
+    if (Math.hypot(x - R, y - R) <= R) { hist[k]++; elMin = Math.min(elMin, e); elMax = Math.max(elMax, e); }
+    if (SC[k][1]) { a[o] = SC[k][1][0]; a[o + 1] = SC[k][1][1]; a[o + 2] = SC[k][1][2]; a[o + 3] = SC[k][1][3]; }
+  }
+  g.putImageData(im, 0, 0);
+  const corners = [[sx - R, sy - R], [sx + R + 1, sy - R], [sx + R + 1, sy + R + 1], [sx - R, sy + R + 1]].map(([X, Y]) => [D.lonOf(X), D.latOf(Y)]);
+  // jalur limpasan: turun terjal dari tapak (8 arah), lompati cekungan kecil
+  // cekungan kecil SRTM dilewati dengan mencari titik lebih rendah sampai radius 15 piksel (± 140 m)
+  const path = [], seen = new Set(); let X = sx, Y = sy, walked = 0;
+  for (let s = 0; s < 1500 && walked < 4000; s++) {
+    path.push([D.lonOf(X), D.latOf(Y)]); seen.add(Y * D.S + X); const e0 = demAt(D, X, Y); let best = null;
+    for (let r = 1; r <= 15 && !best; r++) { let be = e0 - 0.05; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || seen.has((Y + dy) * D.S + X + dx)) continue; const e = demAt(D, X + dx, Y + dy); if (e < be) { be = e; best = [X + dx, Y + dy]; } } }
+    if (!best || best[0] < 3 || best[1] < 3 || best[0] > D.S - 4 || best[1] > D.S - 4) break;
+    walked += Math.hypot(best[0] - X, best[1] - Y) * D.res; [X, Y] = best;
+  }
+  let flowLen = 0; for (let i = 1; i < path.length; i++) { const [a1, b1] = gbLocal(...path[i - 1]), [a2, b2] = gbLocal(...path[i]); flowLen += Math.hypot(a2 - a1, b2 - b1); }
+  const end = path[path.length - 1], [ex, ey] = gbLocal(...end), dirs = ['timur', 'timur laut', 'utara', 'barat laut', 'barat', 'barat daya', 'selatan', 'tenggara'];
+  // penampang lereng sepanjang arah turun, 1,2 km melewati tapak
+  const prof = []; for (let d = -600; d <= 600; d += 15) { const X2 = sx + down[0] * d / D.res, Y2 = sy - down[1] * d / D.res; prof.push([d, demAt(D, X2, Y2)]); }
+  const tot = hist.reduce((p, q) => p + q, 0);
+  gb.info = { slopePct: site.pct, elev: demAt(D, sx, sy), elMin, elMax, u, down, slopeCv: cv, slopeCorners: corners, slopeShare: hist.map(h => h / tot),
+    flow: path, flowLen, flowDrop: demAt(D, sx, sy) - demAt(D, X, Y), flowDir: dirs[((Math.round(Math.atan2(ey, ex) / (Math.PI / 4)) % 8) + 8) % 8], prof };
+}
+
+// geometri tapak dan zona getaran (persegi panjang membulat pada jarak r dari tepi tapak)
+function gbRing(r, steps = 10) {
+  const { u } = gb.info, v = [-u[1], u[0]], hl = GB_MALL.L / 2, hw = GB_MALL.Wd / 2, pts = [];
+  const C = [[hl, hw, 0], [-hl, hw, 90], [-hl, -hw, 180], [hl, -hw, 270]];
+  for (const [cu, cv2, a0] of C) for (let i = 0; i <= steps; i++) { const a = (a0 + 90 * i / steps) * Math.PI / 180, pu = cu + r * Math.cos(a), pv = cv2 + r * Math.sin(a); pts.push(gbLngLat(pu * u[0] + pv * v[0], pu * u[1] + pv * v[1])); }
+  pts.push(pts[0]); return pts;
+}
+const gbDist = (mx, my) => { const { u } = gb.info, pu = mx * u[0] + my * u[1], pv = -mx * u[1] + my * u[0]; return Math.hypot(Math.max(0, Math.abs(pu) - GB_MALL.L / 2), Math.max(0, Math.abs(pv) - GB_MALL.Wd / 2)); };
+const ppvAt = d => PILE[gb.method].ref * Math.pow(7.62 / Math.max(5, d), gb.n);
+const ringR = mm => 7.62 * Math.pow(PILE[gb.method].ref / mm, 1 / gb.n);
+
+// bangunan OSM di sekitar tapak: kelas getaran, warna, dan perkiraan penghuni
+function gbBuildings() {
+  if (!map.getSource('openmaptiles')) return;
+  const fs = map.querySourceFeatures('openmaptiles', { sourceLayer: 'building' }), seen = new Set(), out = [], maxR = ringR(VIB[VIB.length - 1].mm) + 30;
+  for (const f of fs) {
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const poly of polys) {
+      const ring = poly[0]; if (!ring || ring.length < 4) continue;
+      let cx = 0, cy = 0, area = 0; const loc = ring.map(p => gbLocal(p[0], p[1]));
+      for (let i = 0; i < loc.length - 1; i++) { const [x1, y1] = loc[i], [x2, y2] = loc[i + 1], c = x1 * y2 - x2 * y1; area += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c; }
+      if (Math.abs(area) < 1) continue; cx /= 3 * area; cy /= 3 * area; area = Math.abs(area) / 2;
+      const key = Math.round(cx) + ',' + Math.round(cy); if (seen.has(key)) continue; seen.add(key);
+      const d = loc.reduce((m, [x, y]) => Math.min(m, gbDist(x, y)), gbDist(cx, cy)); if (d > maxR) continue;
+      if (Math.abs(cx) < GB_MALL.L / 2 + 5 && gbDist(cx, cy) === 0) continue;   // di dalam tapak (akan dibongkar)
+      const sz = Math.sqrt(area), k = (sz + 0.8) / sz;   // sedikit diperbesar agar menutupi bangunan dasar tanpa berkedip
+      const infl = loc.map(([x, y]) => gbLngLat(cx + (x - cx) * k, cy + (y - cy) * k));
+      out.push({ d, area, h: +f.properties.render_height || 5, geom: infl });
+    }
+  }
+  gb.bld = out; gbPaintBuildings();
+}
+function gbPaintBuildings() {
+  const feats = [], cnt = VIB.map(() => ({ n: 0, pop: 0 }));
+  for (const b of gb.bld) {
+    const ppv = ppvAt(b.d), k = VIB.findIndex(v => ppv >= v.mm); if (k < 0) continue;
+    cnt[k].n++; if (b.area < 300) cnt[k].pop += 4;   // rumah kecil: sekitar 4 penghuni
+    feats.push({ type: 'Feature', properties: { col: VIB[k].col, h: b.h + 0.6 }, geometry: { type: 'Polygon', coordinates: [b.geom] } });
+  }
+  const s = map.getSource('pb-gb-bld'); if (s) s.setData(fc(feats));
+  const rings = VIB.map(v => ({ type: 'Feature', properties: { col: v.col, lbl: `${v.label} (≥ ${f1(v.mm)} mm/s) · ${f0(ringR(v.mm))} m` }, geometry: { type: 'LineString', coordinates: gbRing(ringR(v.mm)) } }));
+  const rs = map.getSource('pb-gb-ring'); if (rs) rs.setData(fc(rings));
+  gb.cnt = cnt; return cnt;
+}
+function gbDrawStatic() {
+  const I = gb.info; if (!I) return;
+  const sl = map.getSource('pb-gb-slope'); if (sl) { sl.setCoordinates(I.slopeCorners); const ctx2 = gbSlopeCv.getContext('2d'); gbSlopeCv.width = I.slopeCv.width; gbSlopeCv.height = I.slopeCv.height; ctx2.drawImage(I.slopeCv, 0, 0); pushCanvas('pb-gb-slope'); }
+  const fl = map.getSource('pb-gb-flow'); if (fl) fl.setData(fc([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: I.flow } }]));
+  const ml = map.getSource('pb-gb-mall'); if (ml) ml.setData(fc([{ type: 'Feature', properties: { h: GB_MALL.h }, geometry: { type: 'Polygon', coordinates: [gbRing(0, 1)] } }]));
+  gbPaintBuildings();
+}
+const gbSlopeCv = mkCanvas(4, 4);
+function gbSync() {
+  if (!overlaysReady) return; const on = gb.active, L = gb.layers;
+  [['pb-gb-slope', on && L.slope], ['pb-gb-flow', on && L.flow], ['pb-gb-flow-lbl', on && L.flow], ['pb-gb-ring', on && L.vib], ['pb-gb-ring-lbl', on && L.vib], ['pb-gb-pulse', on && L.vib], ['pb-gb-bld', on && L.vib], ['pb-gb-mall', on && L.mall], ['pb-gb-mall-line', on && L.mall], ['pb-hillshade', on && L.relief]]
+    .forEach(([id, v]) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'); });
+  try { map.setTerrain(on && L.relief && map.getSource('pb-dem') ? { source: 'pb-dem', exaggeration: 1.5 } : null); } catch (err) { /* gaya belum siap */ }
+  $('#gbCard').hidden = !on;
+}
+// gelombang getaran: cincin yang mengembang dari tapak saat zona getaran tampil
+function gbPulseLoop(now) {
+  if (gb.active && gb.layers.vib && gb.info && now - gb.pulse > 50) {
+    gb.pulse = now; const per = gb.method === 'impact' ? 1.4 : gb.method === 'vibro' ? 0.9 : 2.4, k = (now / 1000 % per) / per, r = ringR(1.0) * k;
+    const s = map.getSource('pb-gb-pulse'); if (s) s.setData(fc([{ type: 'Feature', properties: { o: 1 - k }, geometry: { type: 'LineString', coordinates: gbRing(r, 6) } }]));
+  }
+  requestAnimationFrame(gbPulseLoop);
+}
+requestAnimationFrame(gbPulseLoop);
+function gbSetMethod(m) {
+  gb.method = m; const cnt = gbPaintBuildings();
+  $$('.gb-m button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+  $$('.gb-vib').forEach(t => { t.innerHTML = gbVibTable(cnt); });
+  $('#gbMethod').value = m;
+}
+function gbVibTable(cnt) {
+  return `<table class="kv gbv">${VIB.map((v, k) => `<tr><th><span class="sw" style="background:${v.col}"></span>${v.label}<small>≥ ${f1(v.mm)} mm/s, sampai ${f0(ringR(v.mm))} m dari tepi tapak</small></th><td>${f0(cnt[k].n)} bangunan<small>± ${f0(cnt[k].pop)} jiwa</small></td></tr>`).join('')}</table>`;
+}
+function gbProfileSvg() {
+  const P = gb.info.prof, w = 300, h = 110, pl = 30, pb = 18, mn = Math.min(...P.map(p => p[1])), mx = Math.max(...P.map(p => p[1])), X = d => pl + (d + 600) / 1200 * (w - pl - 6), Y = e => h - pb - (e - mn) / (mx - mn || 1) * (h - pb - 10);
+  let p = `M${X(P[0][0])},${h - pb}`; P.forEach(([d, e]) => { p += `L${X(d)},${Y(e)}`; }); p += `L${X(600)},${h - pb}Z`;
+  const half = GB_MALL.Wd / 2;
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Penampang lereng melewati tapak"><path d="${p}" fill="rgba(196,150,90,.45)" stroke="#d9a35c" stroke-width="1.2"/>
+  <rect x="${X(-half)}" y="${Y(gb.info.elev) - 26}" width="${X(half) - X(-half)}" height="26" fill="rgba(155,140,255,.55)" stroke="#9b8cff"/>
+  <text x="${pl - 4}" y="${Y(mx) + 4}" text-anchor="end">${f0(mx)} m</text><text x="${pl - 4}" y="${Y(mn)}" text-anchor="end">${f0(mn)} m</text>
+  <text x="${X(-600)}" y="${h - 4}">hulu (atas)</text><text x="${X(600)}" y="${h - 4}" text-anchor="end">hilir (bawah)</text><text x="${X(0)}" y="${Y(gb.info.elev) - 30}" text-anchor="middle" class="val">tapak mall</text></svg>`;
+}
+
+async function runGombel() {
+  const t0 = performance.now();
+  try { await gbLoadDem(); } catch (err) { simple('Data elevasi SRTM tidak bisa diunduh, jadi analisis lereng tidak bisa dijalankan. Periksa koneksi internet lalu coba lagi.'); return; }
+  gbAnalyzeTerrain(); gb.active = true; tlPlay(false); state.proposals = []; state.cands = [];
+  gbSync(); gbDrawStatic();
+  const I = gb.info, bearing = Math.atan2(I.down[0], I.down[1]) * 180 / Math.PI;
+  map.flyTo({ center: [GB_SITE.lon, GB_SITE.lat], zoom: 15.6, pitch: 62, bearing: bearing + 180, padding: camPadding(), duration: reduceMotion() ? 0 : 2200, essential: true });
+  await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; map.once('idle', () => setTimeout(() => { map.once('idle', fin); map.triggerRepaint(); }, 2300)); setTimeout(fin, 9000); });
+  gbBuildings(); const cnt = gb.cnt, ms = performance.now() - t0;
+  const runoff = GB_MALL.L * GB_MALL.Wd * (0.9 - 0.3) * 0.1, trips = Math.round(GB_MALL.L * GB_MALL.Wd * GB_MALL.floors * 0.55 * 10.764 / 1000 * 3.4 / 50) * 50;
+  const crack = cnt[0], strong = cnt[1], sh = I.slopeShare, steep = (sh[3] + sh[4]) * 100;
+  const lead = `Tapak di Tanjakan Gombel berada di ketinggian sekitar ${f0(I.elev)} m dengan kemiringan lereng ${f0(I.slopePct)}% (SRTM 30 m); dalam radius 1,5 km, ${f0(steep)}% lahan tergolong curam (di atas 25%). Pemancangan tiang pancang dengan palu menimbulkan getaran yang berisiko meretakkan rumah bata non-teknis sampai sekitar ${f0(ringR(5.1))} m dari tepi tapak (${f0(crack.n)} bangunan OSM, ± ${f0(crack.pop)} jiwa) dan terasa sangat mengganggu sampai ${f0(ringR(2.5))} m (${f0(strong.n)} bangunan lagi). Di lereng lempung yang bergerak, getaran berulang juga dapat memicu deformasi tanah. Mengganti metode ke bored pile atau press-in membuat getaran di atas 5 mm/s praktis hanya terjadi di dalam tapak, dan getaran yang terasa jelas turun dari ${f0(ringR(1.0))} m menjadi sekitar ${f0(7.62 * Math.pow(PILE.bored.ref / 1.0, 1 / gb.n))} m.`;
+  const extra = el('div', 'gb-res');
+  extra.innerHTML = `
+  <div class="gb-m" role="group" aria-label="Metode pondasi">${Object.entries(PILE).map(([k, p]) => `<button type="button" data-m="${k}" aria-pressed="${k === gb.method}">${p.label}</button>`).join('')}</div>
+  <div class="gb-vib">${gbVibTable(cnt)}</div>
+  <h3 class="tl-h">Penampang lereng melewati tapak</h3><div class="chart">${gbProfileSvg()}<p class="cap">Arah hulu ke hilir mengikuti arah turun lereng di tapak (SRTM 30 m, dibesarkan untuk keterbacaan). Kotak ungu: massa mall asumsi.</p></div>
+  <details class="gb-sec" open><summary>Kondisi tanah dan risiko geologi</summary><ul>
+    <li><b>Sesar aktif dan tanah rayapan.</b> Menurut informasi yang Anda berikan, Dinas ESDM Jawa Tengah menyoroti kawasan ini berada di jalur struktur geologi aktif dengan lempung yang labil dan bergerak perlahan (aspal retak/amblas, dinding rumah rusak). Peta ini <i>tidak</i> menggambar jalur sesar karena belum ada datanya; minta peta sesar ESDM sebagai lapisan.</li>
+    <li><b>Lereng dan air bawah permukaan.</b> Di tapak kemiringannya ${f0(I.slopePct)}%; selisih elevasi dalam radius 1,5 km ${f0(I.elMax - I.elMin)} m. Pekerjaan cut and fill, beban massif, dan drainase yang kurang baik bisa mempercepat deformasi.</li>
+    <li><b>Resapan dan Semarang bawah.</b> Menutup tapak ${f1(GB_MALL.L * GB_MALL.Wd / 10000)} ha dengan atap dan perkerasan menambah limpasan sekitar ${f0(runoff)} m³ pada satu kejadian hujan 100 mm. Jalur garis biru di peta: air dari tapak mengalir ke arah ${I.flowDir} sejauh ${f1(I.flowLen / 1000)} km dan turun ${f0(I.flowDrop)} m.</li>
+    <li><b>Pengawasan.</b> Pengembang menyatakan fokus awal pada pematangan lahan dan perkuatan lereng; DLH dan DPRD didesak mengevaluasi aspek geologi-hidrologi.</li></ul></details>
+  <details class="gb-sec" open><summary>Getaran paku bumi dan warga sekitar</summary><ul>
+    <li>${PILE.impact.label}: ${PILE.impact.rate}. Getaran di rumah terdekat bisa melewati 5 mm/s, ambang umum kerusakan kosmetik (retak plester) pada rumah bata.</li>
+    <li>Tanah lempung jenuh meredam getaran lebih lemah; perhitungan memakai eksponen ${f1(gb.n)} (konservatif) sehingga radius lebih besar daripada tanah keras.</li>
+    <li>Getaran berulang pada lereng yang sudah merayap dapat memicu longsor kecil dan amblasan; keluhan warga Gombel Lama/Tinjomoyo (retak dinding, lantai amblas) sejalan dengan zona merah dan oranye di peta.</li>
+    <li>Dampak lain masa konstruksi: debu, bising, dan lalu lintas alat berat di tanjakan.</li></ul></details>
+  <details class="gb-sec"><summary>Dampak sosial dan ekonomi</summary><ul>
+    <li><b>Risiko:</b> kerusakan rumah, sengketa kompensasi lahan dan transparansi izin, gentrifikasi (kenaikan harga lahan dan pajak), serta kemacetan. Perkiraan kasar bangkitan lalu lintas mall seluas ini sekitar ${f0(trips)} kendaraan pada jam puncak sore (orde besaran ITE kode 820; wajib dihitung ulang dalam Andalalin).</li>
+    <li><b>Manfaat:</b> lapangan kerja, perputaran ekonomi dan MICE di Semarang selatan, peluang pembenahan akses jalan dan fasilitas bila standar keselamatan teruji.</li></ul></details>
+  <details class="gb-sec" open><summary>Syarat yang disarankan sebelum izin</summary><ol>
+    <li>Kajian geoteknik dan geologi rinci (pemboran, inklinometer, piezometer) dan peta sesar ESDM sebagai lapisan.</li>
+    <li>Ganti tiang pancang dengan bored pile atau press-in; bila tetap memancang, batasi PPV 5 mm/s di rumah terdekat dengan pemantauan seismograf.</li>
+    <li>Survei kondisi bangunan warga sebelum konstruksi (foto dan retak awal) sebagai dasar ganti rugi yang adil.</li>
+    <li>Kolam retensi atau sumur resapan minimal ${f0(runoff)} m³ dan drainase lereng.</li>
+    <li>Andalalin untuk tanjakan Gombel, jam kerja terbatas, dan kanal pengaduan warga.</li></ol></details>`;
+  extra.querySelector('.gb-m').addEventListener('click', e => { const b = e.target.closest('button'); if (b) gbSetMethod(b.dataset.m); });
+  addBot({
+    tools: [['dem_srtm(30 m, tile terrarium z14)', `${f0(ms)} ms`], ['lereng + jalur_limpasan + penampang', '1,5 km'], [`getaran_paku_bumi(${PILE[gb.method].label}, n=${f1(gb.n)})`, `${f0(gb.bld.length)} bangunan OSM`]],
+    lead, say: lead,
+    tiles: [
+      { k: 'Kemiringan di tapak', v: `${f0(I.slopePct)}<small>%</small>`, s: `elevasi ± ${f0(I.elev)} m dpl`, cls: I.slopePct > 25 ? 'crit' : '' },
+      { k: 'Risiko retak rumah', v: `${f0(crack.n)} <small>bangunan</small>`, s: `sampai ${f0(ringR(5.1))} m dari tepi tapak`, cls: 'crit' },
+      { k: 'Getaran sangat terasa', v: `${f0(strong.n)} <small>bangunan</small>`, s: `${f0(ringR(5.1))} sampai ${f0(ringR(2.5))} m` },
+      { k: 'Tambahan limpasan', v: `${f0(runoff)} <small>m³</small>`, s: 'per hujan 100 mm' },
+      { k: 'Lalu lintas jam puncak', v: `± ${f0(trips)}`, s: 'kendaraan/jam, orde besaran' },
+      { k: 'Lereng curam (radius 1,5 km)', v: `${f0(steep)}<small>%</small>`, s: 'kemiringan di atas 25%' }
+    ],
+    extra,
+    note: `Tapak dan massa mall adalah asumsi (${GB_MALL.L} × ${GB_MALL.Wd} m, ${GB_MALL.floors} lantai, tinggi ${GB_MALL.h} m), bukan data proyek. Lereng dan elevasi dari SRTM 30 m; bangunan dari OpenStreetMap (bisa belum lengkap). Getaran memakai rumus empiris FTA/Caltrans; angka nyata harus diukur di lapangan. Kondisi geologi dan sosial bersumber dari informasi yang Anda berikan.`,
+    prov: {
+      layers: ['SRTM 30 m (AWS Terrain Tiles, Terrarium z14)', 'Bangunan OpenStreetMap (OpenFreeMap)', 'Informasi kondisi tapak dari pengguna (ESDM Jateng, DLH/DPRD, laporan warga)'],
+      crs: 'Jarak dihitung pada bidang lokal meter di sekitar tapak (-7,04126; 110,41902).',
+      assum: [
+        'PPV = PPVacuan × (7,62 m / jarak)^n; PPVacuan pada 7,62 m: tiang pancang 38,6 mm/s, tiang getar 18,6 mm/s, pengeboran 2,3 mm/s (FTA 2018, rentang atas); n = 1,1 untuk lempung jenuh.',
+        'Ambang: 5,1 mm/s risiko retak bangunan bata non-teknis (FTA kelas III); 2,5 mm/s sangat terasa; 1,0 mm/s terasa jelas; 0,25 mm/s hampir tidak terasa (Caltrans, sumber berulang).',
+        'Jarak diukur dari tepi tapak, karena tiang dipancang di seluruh tapak. Penghuni: 4 jiwa per bangunan di bawah 300 m².',
+        'Tambahan limpasan: luas tapak × (0,9 − 0,3) × 100 mm.', 'Lalu lintas: luas lantai sewa 55% dari luas lantai total × 3,4 perjalanan per 1.000 ft² pada jam puncak sore (orde besaran).'
+      ]
+    }
+  });
+}
+function gbClose() { gb.active = false; gbSync(); }
+
 /* ---- perute pertanyaan ---- */
 function parseLevel(t) { const m = t.match(/(\d+(?:[.,]\d+)?)\s*(?:m\b|meter)/); return m ? parseFloat(m[1].replace(',', '.')) : null; }
 async function respond(text) {
@@ -1908,6 +2158,7 @@ async function respond(text) {
     addBot({ lead: 'Unggah satu pintu menerima shapefile beserta atribut dan dokumen pendukung. Saya periksa kelengkapan berkas, sistem koordinat, tipe geometri, dan nama kolom, lalu menampilkan hasil konversi ke JSON dan skema PostGIS. Jendela unggah sudah saya buka.', autoSpeak: false });
     openUpload(); return;
   }
+  if (/gombel/.test(t)) { await runGombel(); return; }
   if (/(hujan|petir|badai|cuaca|curah)/.test(t)) { await runRainSim(text); return; }
   if (/streets ?gl/.test(t)) { run3D(); return; }
   if (/(\b3d\b|3 dimensi|tiga dimensi)/.test(t)) { runMap3D(); return; }
@@ -1929,7 +2180,7 @@ async function ask(text) {
   state.busy = false; renderChips();
 }
 function renderChips() {
-  const items = [['Simulasi banjir pada +1,5 m', 'Simulasi banjir pada +1,5 m'], ['Di mana sebaiknya membuka jalan baru?', 'Di mana sebaiknya membuka jalan baru?'], ['Di mana lokasi terbaik untuk mall baru?', 'Di mana lokasi terbaik untuk mall baru?'], [state.point ? 'Nilai titik terpilih untuk mall' : 'Apakah titik ini cocok untuk mall baru?', 'Apakah titik ini cocok untuk mall baru?'], ['Tampilkan bangunan 3D', 'Tampilkan bangunan 3D di wilayah ini'], ['Simulasi hujan petir 10 hari', 'Simulasi hujan petir 10 hari berturut-turut di perbukitan tengah']];
+  const items = [['Simulasi banjir pada +1,5 m', 'Simulasi banjir pada +1,5 m'], ['Di mana sebaiknya membuka jalan baru?', 'Di mana sebaiknya membuka jalan baru?'], ['Di mana lokasi terbaik untuk mall baru?', 'Di mana lokasi terbaik untuk mall baru?'], [state.point ? 'Nilai titik terpilih untuk mall' : 'Apakah titik ini cocok untuk mall baru?', 'Apakah titik ini cocok untuk mall baru?'], ['Tampilkan bangunan 3D', 'Tampilkan bangunan 3D di wilayah ini'], ['Simulasi hujan petir 10 hari', 'Simulasi hujan petir 10 hari berturut-turut di perbukitan tengah'], ['Bangun Mall di Tanjakan Gombel', 'Bangun mall di Tanjakan Gombel']];
   const box = $('#chips'); box.innerHTML = '';
   items.forEach(([label, q], i) => { const b = el('button', 'chip' + (i === 3 && state.point ? ' hot' : '')); b.type = 'button'; b.textContent = label; b.onclick = () => ask(q); box.appendChild(b); });
 }
@@ -2051,6 +2302,11 @@ function buildSample() {
 }
 $('#sampleBtn').onclick = () => handleFiles(buildSample());
 
+/* ---- kartu rencana Gombel ---- */
+$('#gbClose').onclick = gbClose;
+$$('#gbCard input[data-l]').forEach(i => i.addEventListener('change', () => { gb.layers[i.dataset.l] = i.checked; gbSync(); renderLegend(); }));
+$('#gbMethod').addEventListener('change', e => { gbSetMethod(e.target.value); renderLegend(); });
+
 /* ---- panel cuaca ---- */
 $('#wxOn').addEventListener('change', e => setWx(e.target.checked));
 $('#tlPlay').onclick = () => tlPlay(!TL.playing);
@@ -2073,6 +2329,6 @@ addBot({
   note: `Seluruh data analisis di sini sintetis (${f0(E)} ruas jalan, ${FAC.length} fasilitas, ${ringkas(totalPop)} penduduk buatan) dan tidak selaras dengan jalan atau garis pantai OpenStreetMap. Prototipe ini memperlihatkan alurnya, bukan hasil analisis untuk wilayah nyata.`,
   autoSpeak: false, quiet: true
 });
-window.PetaBerbicara = { map, wx, TL, setWx, simulateRainHourly, simulateRob, tlLoad, tlSeek, tlPlay, setLayer, selectPoint, floodLevelGrid, floodFor, buildTerrain, floodCanvas, state, view, stats, E, NN, totalPop, landArea, floodStats, computeAccess, evalSite, ask, flyTo, draw, handleFiles, buildSample };
+window.PetaBerbicara = { map, wx, TL, gb, runGombel, gbSetMethod, setWx, simulateRainHourly, simulateRob, tlLoad, tlSeek, tlPlay, setLayer, selectPoint, floodLevelGrid, floodFor, buildTerrain, floodCanvas, state, view, stats, E, NN, totalPop, landArea, floodStats, computeAccess, evalSite, ask, flyTo, draw, handleFiles, buildSample };
 requestDraw();
 })();

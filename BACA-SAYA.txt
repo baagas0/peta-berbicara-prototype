@@ -35,3 +35,13 @@ Simulasi berbasis waktu (per jam):
 - Kelas air: genangan 2-10 cm, banjir rendah 10-30, sedang 30-70, tinggi 70-150, sangat tinggi > 150 cm.
   Arahkan kursor ke air untuk kedalaman; klik titik untuk grafik kedalaman terhadap waktu di "Detail titik".
 - Model sederhana pada data sintetis, bukan prakiraan BMKG atau model hidrologi resmi.
+
+Rencana mall di Tanjakan Gombel (-7,04126; 110,41902):
+- Klik chip "Bangun Mall di Tanjakan Gombel" atau ketik "bangun mall di gombel".
+- Data nyata: relief SRTM 30 m (AWS Terrain Tiles, tanpa API key) dan bangunan OpenStreetMap.
+- Peta: relief 3D, kelas kemiringan lereng, jalur limpasan dari tapak, zona getaran paku bumi + gelombang getaran,
+  bangunan sekitar diwarnai menurut getaran, massa mall (ukuran asumsi 140 x 95 m, 6 lantai).
+- Kartu "Rencana mall Gombel" di panel Lapisan: sakelar lapisan dan pilihan metode pondasi
+  (tiang pancang, tiang getar, bored pile/press-in) yang menghitung ulang zona dan jumlah bangunan.
+- Getaran: rumus empiris FTA 2018/Caltrans 2020, angka nyata harus diukur di lapangan.
+- Jalur sesar tidak digambar karena belum ada peta sesar ESDM; tambahkan sebagai lapisan bila tersedia.
